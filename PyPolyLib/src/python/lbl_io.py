@@ -24,9 +24,10 @@ def LBLRead(s):
                     f"(U+{ord(c):04X})\n")
 
     s = s.strip()
-    if not (s.startswith('{') and s.endswith('}')):
+    if (s.startswith('{') and not s.endswith('}')):
         raise ValueError("The string must begin with ‘{’ and end with '}'")
-    s = s[1:-1]
+    if (s.startswith('{')):
+        s = s[1:-1]
 
     if '|' not in s:
         raise ValueError("The separator ‘|’ is missing")
