@@ -1,5 +1,6 @@
 """
-test_ZDiff.py — Verify ((a-b) + (a∩b) == a) for several couples of LBLs (a, b)
+test_ZDiff.py — Verify ((a-b) * (a∩b) == empty) and ((a-b) + (a∩b) == a)
+for several couples of LBLs (a, b)
 
 Usage:
     python3 test_ZDiff.py
@@ -11,10 +12,11 @@ from pypolylib import LBL
 def test_func(a, b):
   inter = a * b
   diff  = a - b
-  assert list(diff * inter) == [] # empty intersection
+  assert not (diff * inter) # empty intersection
+
   u     = diff + inter
-  assert u.included(a)
-  assert a.included(u)
+  assert u in a
+  assert a in u
 
 
 # list of (name:str, a:lbl, b:lbl)
