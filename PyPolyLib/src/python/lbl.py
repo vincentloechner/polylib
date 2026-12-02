@@ -190,6 +190,17 @@ class LBL:
     self._check_compat(other)
     return self._lbl.included(other._lbl)
 
+  def is_empty(self):
+    """
+    Checks whether this LBL is empty
+
+    Returns:
+      bool: True if the lbl is empty, False otherwise
+    """
+    return self._lbl is None \
+      or self._lbl.P is None \
+      or self._lbl.isempty()
+
   def contains_point(self, point):
     """
     Checks whether this LBL contains a point (iterable of correct dimension)
@@ -364,8 +375,8 @@ class LBL:
       return self.contains_point(other)
 
   def __bool__(self):
-    # True if the LBL is not empty
-    return self._lbl is not None and self._lbl.P != None
+    """if (self): True if the LBL is not empty."""
+    return not self.is_empty()
 
 
 # ──────────────────────────────────────────────────────────────

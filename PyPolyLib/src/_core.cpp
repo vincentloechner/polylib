@@ -284,6 +284,10 @@ PYBIND11_MODULE(_core, m) {
         .def("preimage", [](LBL *self, Matrix *func) {
             return LBLPtr(LBLPreimage(self, func));
         }, py::arg("matrix"))
+        .def("isempty", [](LBL *self) {
+            LBLSimplifyEmpty(self);
+            return (bool)isEmptyLBL(self);
+        })
         ;
 
 

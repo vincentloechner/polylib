@@ -12,7 +12,7 @@ from pypolylib import LBL
 def test_func(a, b):
   inter = a * b
   diff  = a - b
-  assert list(diff * inter) == [] # empty intersection
+  assert not (diff * inter) # empty intersection
 
   u     = diff + inter
   assert u in a
