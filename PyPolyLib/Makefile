@@ -6,6 +6,7 @@
 
 .PHONY: all local install check clean
 
+VENV=./test-venv
 CMAKE=cmake
 PYTHON=python3
 
@@ -19,13 +20,13 @@ build/polylib-local:
 	$(CMAKE) -S . -B build/polylib-local -DPOLYLIB_DIR=../build  -DPOLYLIB_USE_UNINSTALLED=ON
 
 install: all
-	$(PYTHON) -m venv test-venv
+	$(PYTHON) -m venv $(VENV)
 	# just update the pypolylib module, not all the standard ones:
-	test-venv/bin/pip uninstall -y pypolylib
-	test-venv/bin/pip install dist/*.whl
+	$(VENV)/bin/pip uninstall -y pypolylib
+	$(VENV)/bin/pip install dist/*.whl
 
 check:
-	test-venv/bin/python tests/run_all_tests.py
+	$(VENV)/bin/python tests/run_all_tests.py
 
 
 # # this was a quick and dirty makefile, just to test
