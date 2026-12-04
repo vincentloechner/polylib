@@ -117,7 +117,11 @@ class LBL:
       if isinstance(obj, str):
         self._lbl = io.LBLRead(obj)
       elif isinstance(obj, pl.LBL):
+        # the _lbl underlying object has been created manually, ok
         self._lbl = obj
+      elif isinstance(obj, LBL):
+        # good enough for now:
+        self = eval(self.__repr__())
       else:
         raise TypeError(f"expected a string or a pypolylib_core.LBL object, "
                         f" got <{type(obj).__name__}>")

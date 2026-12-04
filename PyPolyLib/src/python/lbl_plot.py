@@ -353,7 +353,7 @@ def _show_grid(window, color="red", full_bbox=False):
             )
 
     # scale *10 if too many points
-    LARGE = 15
+    LARGE = 50
     xscale = yscale = zscale = 1
     while (xmax-xmin)/xscale > LARGE: xscale *= 10
     while (ymax-ymin)/yscale > LARGE: yscale *= 10
