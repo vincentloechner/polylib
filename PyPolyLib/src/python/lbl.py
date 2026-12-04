@@ -379,7 +379,9 @@ class LBL:
     return not self.is_empty()
 
   def __len__(self):
-    return len(self.__iter__())
+    """number of points in the union of LBLs."""
+    # TODO: use Barvinok if available
+    return len(set(self.__iter__()))
 
 # ──────────────────────────────────────────────────────────────
 # Transformation class
