@@ -7,7 +7,7 @@ Usage:
 from pypolylib import LBL, Transfo
 
 
-# test function: check that a in f^{-1}(f(a))
+# test function: check that a \in f^{-1}(f(a))
 # a ⊆ preimage(image(a))
 def image_test_func(a, f):
     img = a.image(f)
@@ -17,15 +17,15 @@ def image_test_func(a, f):
 
 # (name, a:lbl, f:transfo)
 image_tests = [
-    ("ZImage1_preimage_of_image",
+    ("ZImage1",
      LBL("{(2i, 2i+j) | 1 <= i <= 10, 1 <= j <= 10}"),
      Transfo("(i, j -> 3i+1, 2i+5j)")),
 
-    ("ZImage2_preimage_of_image",
+    ("ZImage2",
      LBL("{(i, j) | 1 <= i <= 10, 1 <= j <= 10}"),
      Transfo("(i, j -> 2i+1, i+3j)")),
 
-    ("ZImage3_preimage_of_image",
+    ("ZImage3",
      LBL("{(i, j) | 0 <= i <= 20, 0 <= j <= 20}"),
      Transfo("(i, j -> i+j, i-j)")),
 
