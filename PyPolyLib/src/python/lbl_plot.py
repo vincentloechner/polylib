@@ -1,5 +1,5 @@
 """
-lbl_plot.py — Visualizing Z-polyhedra with matplotlib.
+lbl_plot.py — Visualizing LBLs with pyvista.
 Typical usage:
     from pypolylib import LBL
     a = LBL("{(i, j) | 1 <= i <= 10, 1 <= j <= 10}")
@@ -169,6 +169,7 @@ def lbl_plot(
 
             p = p.next
         node = node.next
+    # done building the view
 
 
     # if subplot is True do not render anything yet: the next call will add
@@ -176,7 +177,6 @@ def lbl_plot(
     if not subplot:
         # this is the main part that will render all single LBLs
         _render_LBLs(plotter)
-
         if not plotter._3D:
             # this is a 2D plot in a 3D scene, disable z-axis:
             plotter.enable_2d_style()
@@ -189,6 +189,7 @@ def lbl_plot(
         elif show_grid == "pyvista":
             plotter.show_grid()
         else:
+            # TODO: raise something here
             print(f"unknown option: show_grid = '{show_grid}'")
         plotter.reset_camera()
         plotter.enable_parallel_projection()

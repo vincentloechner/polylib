@@ -1,16 +1,16 @@
-# quick calls to cmake/python to build & install
+# Quick calls to cmake/python to build & install local files in a venv-test
 #
-# requires Python's build module:
-# python3 -m pip install --break-system-packages build
-# (option --break-system-packages can be avoided using a personnal venv)
+# REQUIRES THE PYTHON BUILD MODULE:
+# - in a venv just run: pip install build
+# - install it system-wide: pip install --break-system-packages build
 
-.PHONY: all local install check clean
+.PHONY: all local reinstall install check clean
 
-VENV=./test-venv
+VENV=./venv-test
 CMAKE=cmake
 PYTHON=python3
 
-# build the python module using the local polylib build
+# build the python module using the local polylib build in ../build
 all: build/polylib-local
 	$(CMAKE) --build build/polylib-local
 	$(PYTHON) -m build --wheel  -Ccmake.define.POLYLIB_USE_UNINSTALLED=ON
@@ -19,11 +19,15 @@ build/polylib-local:
 	# initial cmake to create the build tree
 	$(CMAKE) -S . -B build/polylib-local -DPOLYLIB_DIR=../build  -DPOLYLIB_USE_UNINSTALLED=ON
 
-install: all
+reinstall: all
 	$(PYTHON) -m venv $(VENV)
-	# just update the pypolylib module, not all the standard ones:
+	# update the pypolylib module, not all the standard ones:
 	$(VENV)/bin/pip uninstall -y pypolylib
 	$(VENV)/bin/pip install dist/*.whl
+
+# for now, always erase the previous install of pypolylib to update it
+install: reinstall
+
 
 check:
 	$(VENV)/bin/python tests/run_all_tests.py

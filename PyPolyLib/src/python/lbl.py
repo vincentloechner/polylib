@@ -378,6 +378,10 @@ class LBL:
     """if (self): True if the LBL is not empty."""
     return not self.is_empty()
 
+  def __len__(self):
+    """number of points in the union of LBLs."""
+    # TODO: use Barvinok if available
+    return len(set(self.__iter__()))
 
 # ──────────────────────────────────────────────────────────────
 # Transformation class

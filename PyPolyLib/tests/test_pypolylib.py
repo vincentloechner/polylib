@@ -6,14 +6,14 @@ def main():
   """--------------------- Universe/empty LBL ----------------------"""
   print(f"Universe/empty LBL     ", end="", flush=True)
 
-  univ = LBL("{(x,y)|}")
+  univ = LBL("{(x, y) | }")
   assert str(univ) == 'LBL("{(i, j) | }")'
-  empty = LBL("{(x,y)|1 < 0}")
+  empty = LBL("{(x, y) | 1 < 0}")
   assert str(empty) == 'LBL("{(_, _) | <empty>}")'
   print("OK")
 
   """--------------------- Basic LBL manipulation ---------------------"""
-  print(f"LBL i/o (2D)           ", end="", flush=True)
+  print(f"LBL i/o                ", end="", flush=True)
   a = LBL("{(2i, 2i+j) | 1 <= i <= 5, 1 <= j <= i}")
   b = LBL("{(i,j) | j < 5}")
   assert str(a) == 'LBL("{(2i, j) | i <= 5, -2i+j - 1 >= 0, 3i-j >= 0}")'
@@ -26,7 +26,7 @@ def main():
   print("OK")
 
   # ----- Operations -----
-  print(f"Operations on LBLs (2D)", end="", flush=True)
+  print(f"Operations on LBLs     ", end="", flush=True)
   # union
   u = a + b
   assert str(u) == """LBL("{(2i, j) | i <= 5, -2i+j - 1 >= 0, 3i-j >= 0}") + \\
@@ -60,9 +60,12 @@ LBL("{(i, j) | j <= 4}")"""
 
   print("OK")
   """--------------------- Iterate over LBLs ---------------------"""
-  print(f"Enumerate LBL (2D)     ", end="", flush=True)
+  print(f"Iterate over LBLs      ", end="", flush=True)
+  assert (a)              # LBL to boolean
+  assert not empty
   sA = set(a)             # build the (python-)set of points in a
   assert len(sA) == 15
+  assert len(a) == 15
   for z in a:
     assert z in sA        # python set inclusion test
     assert z in a         # LBL contains point test
@@ -102,6 +105,10 @@ LBL("{(i, j) | j <= 4}")"""
 
   # parse error
   try: d = LBL("{g4r|o4ge}"); assert False
+  except ValueError: pass
+
+  # parse error
+  try: d = LBL("{(x y) | x>0}"); assert False
   except ValueError: pass
 
   # parse error (UTF-8)
