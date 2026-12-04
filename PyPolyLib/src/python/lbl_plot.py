@@ -42,8 +42,6 @@ import colorsys
 
 try:
     import pyvista as pv
-    # if pyvista and numpy ok, this should be ok.
-    from pypolylib.lbl_plot_nd_axes import AxesnD
 except ImportError:
     pv = _MissingModule("pyvista")
 
@@ -183,17 +181,6 @@ def lbl_plot(
             # this is a 2D plot in a 3D scene, disable z-axis:
             plotter.enable_2d_style()
             plotter.view_xy()
-        else:
-            # show axes in a widget
-            # axes = vtkAxesActor()
-            # plotter.add_orientation_widget(
-            #     axes,
-            #     viewport=(0.0, 0.0, 0.2, 0.2),
-            #     interactive=True,
-            # )
-            # vtk_orientation_widget = plotter.add_camera_orientation_widget()
-            plotter._axesnD = AxesnD(plotter)
-
 
         if show_grid == "custom":
             _show_grid(plotter)
@@ -202,6 +189,7 @@ def lbl_plot(
         elif show_grid == "pyvista":
             plotter.show_grid()
         else:
+            # TODO: raise something here
             print(f"unknown option: show_grid = '{show_grid}'")
         plotter.reset_camera()
         plotter.enable_parallel_projection()

@@ -378,6 +378,8 @@ class LBL:
     """if (self): True if the LBL is not empty."""
     return not self.is_empty()
 
+  def __len__(self):
+    return len(self.__iter__())
 
 # ──────────────────────────────────────────────────────────────
 # Transformation class
