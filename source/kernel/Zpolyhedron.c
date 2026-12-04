@@ -3885,9 +3885,11 @@ LBL *LBLDisjointUnion(LBL *A)
   if(!A)
     return(NULL);
 
-  // FIXED: infinite loop for ZDisj11b.in -> fixed.
-
   // TODO: split lattices first, then polyhedra in them
+  // or the opposite? what's best?
+  // we could split the polyhedral hulls first, then the lattices in them.
+  // For now: just split using standard LBL intersection and difference,
+  // and disjoint the coordinate domains afterwards.
 
   // FIXED:
   // need a ZDomain version? -> no
