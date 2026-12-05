@@ -1,7 +1,7 @@
 # Quick calls to cmake/python to build & install local files in a venv-test
 #
 # REQUIRES THE PYTHON BUILD MODULE:
-# - run 'make venv-test && source venv-test/bin/activate' first
+# - run 'make venv && source venv-test/bin/activate' first
 # or:
 # - install it system-wide: pip install --break-system-packages build
 
@@ -16,8 +16,7 @@ all: build/polylib-local
 	$(CMAKE) --build build/polylib-local
 	$(PYTHON) -m build --wheel  -Ccmake.define.POLYLIB_USE_UNINSTALLED=ON
 
-venv: $(VENV)
-$(VENV):
+venv:
 	$(PYTHON) -m venv $(VENV)
 	$(VENV)/bin/pip install build
 
