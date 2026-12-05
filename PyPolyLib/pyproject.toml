@@ -11,7 +11,11 @@ dependencies = [
     "numpy",
     "scipy",
     "pyvista",
-    "pyvistaqt", "PyQt6",
+
+    # background plotting and opacity control will not be available if those
+    # are not installed (or if the shared library is not found):
+    "pyvistaqt",
+    "PyQt6",
 ]
 
 [tool.scikit-build]

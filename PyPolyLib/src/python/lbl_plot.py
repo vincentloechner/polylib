@@ -50,7 +50,8 @@ try:
 except (ImportError, RuntimeError):
     _BasePlotter = pv.Plotter
     # the background plotter and opacity control will not be available.
-    pyvistaqt = _MissingModule("pyvistaqt/PyQt6 (background plotting and opacity unsupported)")
+    # do not warn the user, it's annoying each time you import:
+    # pyvistaqt = _MissingModule("pyvistaqt/PyQt6 (background plotting and opacity unsupported)")
     HAS_PYVISTAQT = False
 
 
@@ -192,8 +193,8 @@ def lbl_plot(
         elif show_grid == "pyvista":
             plotter.show_grid()
         else:
-            # TODO: raise something here
-            print(f"unknown option: show_grid = '{show_grid}'")
+            warnings.warn(f"unknown option: show_grid = '{show_grid}'")
+
         plotter.reset_camera()
         plotter.enable_parallel_projection()
 
@@ -201,8 +202,15 @@ def lbl_plot(
         if len(_lbl_plot_window) > 1:
             _set_global_scale()
 
-        if HAS_PYVISTAQT:
-            plotter.app_window.setWindowOpacity(opacity)
+        if opacity < 1.0:
+            if HAS_PYVISTAQT:
+                plotter.app_window.setWindowOpacity(opacity)
+            else:
+                warnings.warn("No working pyvistaqt/PyQt found, cannot set plotter window opacity.")
+
+
+        if bg and not HAS_PYVISTAQT:
+            warnings.warn("No working pyvistaqt/PyQt found, cannot open plotter windows in background.")
 
         # update window (get in blocking graphical loop if not HAS_PYVISTAQT)
         plotter.show()
