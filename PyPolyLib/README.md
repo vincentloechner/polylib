@@ -10,25 +10,23 @@ Written by:
 
 ## Requirements
 
-- PolyLib (included) with GMP support
+- PolyLib compiled with GMP support
 - CMake
 - Python3
 
 PyPolyLib requires the `pybind11` python module to build the C++ Python
 bindings to the library.
-The `numpy`, `scipy` and `pyvista` Python modules are used by the plotting
-functionality, but they are optional (an `ImportError` will be raised if you
-try to plot an LBL when they are not installed).
+The `numpy`, `scipy`, `pyvista`, `pyvistaqt` and `PyQt6` Python modules are
+used by the plotting functionality, but they are optional (an `ImportError`
+will be raised if you try to plot an LBL when they are not installed).
 
 ## Installation
-0. Get PolyLib from the git:
+0. Get PolyLib from the git and build it:
     ```sh
     git clone https://github.com/vincentloechner/polylib
     cd polylib
     ./autogen.sh
     ```
-
-1. Build PolyLib
 
     Build the GMP version of PolyLib from the main PolyLib directory in
     a `build/` subdirectory with:
@@ -36,11 +34,11 @@ try to plot an LBL when they are not installed).
     # From the PolyLib main directory:
     mkdir build && cd build
 
-    # on recent MacOS you need to configure like this
-    # (to find home brew's gmp and configure the generated libs rpath correctly)
-    # on Linux with gmp installed system-wide no configure options are needed.
-    # add the --prefix option to choose your installation directory (optional,
-    # defaults to /usr/local).
+    # on recent MacOS you need to configure like this, on Linux with gmp
+    # installed just a plain "../configure" is ok.
+    # (to find homebrew's gmp and configure the generated libs rpath correctly)
+    # add the --prefix option if you xant to choose the installation
+    # directory (optional, defaults to /usr/local).
     ../configure \
       --with-libgmp=$(pkg-config gmp --variable=prefix) \
       --libdir=$(pwd)/.libs
@@ -58,14 +56,14 @@ try to plot an LBL when they are not installed).
     cd ..
     ```
 
-2. Build PyPolyLib
+1. Build PyPolyLib
 
   - Automatic build and installation
     * Install the python build system, and build and install PyPolyLib using
         the *pyproject.toml* file:
       ```sh
       cd PyPolyLib
-      python3 -m venv polylib_venv && source ./polylib_venv/bin/activate
+      python3 -m venv venv_polylib && source ./venv_polylib/bin/activate
       python3 -m pip install build
       PKG_CONFIG_PATH=../build python3 -m build --wheel
       python3 -m pip install dist/*.whl
@@ -76,17 +74,19 @@ try to plot an LBL when they are not installed).
       ```
   - Manual build
 
-      If the automatic build fails you can manually compile PyPolyLib from the source following those instructions:
-    * Enter PyPolyLib and prepare the Python environment: set a Python venv (optional) and install all required Python packages:
+    If the automatic build fails you can manually compile PyPolyLib from the
+    source following those instructions:
+    * Enter PyPolyLib and prepare the Python environment: set a Python venv
+     (optional) and install all required Python packages:
       ```sh
       cd PyPolyLib
-      python3 -m venv ./polylib_venv && source ./polylib_venv/bin/activate
-      python3 -m pip install pybind11 numpy pyvista scipy
+      python3 -m venv ./venv_polylib && source ./venv_polylib/bin/activate
+      python3 -m pip install pybind11 numpy scipy pyvista pyvistaqt PyQt6
       ```
 
     * Compile pypolylib:
 
-      Using the local build polylib located in `../build` with:
+      Using the local built polylib located in `../build` with:
       ```sh
       cmake -S . -B build/polylib-local \
         -DPOLYLIB_DIR=../build \
@@ -113,7 +113,8 @@ try to plot an LBL when they are not installed).
 ## Usage
 
 ### Python program examples
-The `PyPolyLib/examples/` directory contains some example python programs, you can run for example:
+The `PyPolyLib/examples/` directory contains some example python programs, you
+can run for example:
 ```sh
 # 2D example:
 python3 examples/demo.py
@@ -217,17 +218,17 @@ a * b = LBL("{(2i, j) | -2i+j - 1 >= 0, 3i-j >= 0, i <= 3, j <= 8}")
 >>> print(f"set(a) = {set(a)}")
 set(a) = {(10, 15), (10, 11), (10, 14), (6, 8), (4, 6), (8, 10), (10, 13), (2, 3), (6, 7), (4, 5), (8, 9), (10, 12), (8, 12), (6, 9), (8, 11)}
 >>>
->>> # plot a:
+>>> # simple plot of a:
 >>> a.plot()
 >>>
 >>> # nice plot of a, a-b, b-a and i=a*b in two separate windows:
 >>> i = a * b
 >>> # plot (the border of a) and (a as the two subsets: (a-i) + i) in window1:
->>> a.plot(subplot=True, show_points=False, color="black")
+>>> a.plot(subplot=True, show_points=False, color="black", title="a")
 >>> (a-i).plot(subplot=True, color="blue")
->>> i.plot(interactive_update=True, color="cyan")
+>>> i.plot(bg=True, color="cyan", opacity=.5)
 >>> # plot (the border of b) and (b-i) in window2:
->>> b.plot(subplot=True, show_points=False, color="black")
+>>> b.plot(subplot=True, show_points=False, color="black", title="b")
 >>> (b-i).plot(color="green")
 >>>
 ```

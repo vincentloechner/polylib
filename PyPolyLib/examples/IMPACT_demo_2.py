@@ -36,3 +36,17 @@ i.plot(color="black")
 # the library keeps the largest possible LBLs in the union.
 # you can split it using da.disjoint() but it can be complex!
 da.disjoint().plot()
+
+
+##############################################################################
+### plotting (a-i) and i in window1 and (b-i) in window2
+
+# # plot (the border of a) and (a as the two subsets: da + i) in window1:
+# a.plot(subplot=True, show_points=False, title="a", color="black")
+# da.plot(bg=True, color="blue")
+#       # leave this window open in background
+
+# # plot (the border of b) and db in window2:
+# b.plot(subplot=True, show_points=False, color="black", title="b")
+# db.plot(subplot=True, color="darkgreen")
+# i.plot(bg=False, color="cyan", opacity=.5)

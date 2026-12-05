@@ -297,13 +297,11 @@ class LBL:
     - show_grid (string): 'custom', 'full box', 'pyvista' or None
         can be extended in future versions (default: 'custom')
     - color (string): color used to plot this object (default: random for each
-        sub-LBL of the union)
-    - supplementary arguments are transmitted to the plotter function
-      (pyvista's plotter.show(**kwargs))
-      Example usage: you can set option "interactive_update=True" to
-      continue running python and get another plot window. Rendering will be
-      ensured by the latest call to LBL.plot(). All currently opened plot
-      windows will be closed when one of them is closed.
+        single LBL of the union)
+    - bg (boolean): background task, non blocking (default: False)
+    - opacity (float): this window opacity (default: 1.0)
+    - title (string): window title (needs to be set by the first call if there
+        are subplots)
     """
     lbl_plot(self, *args, **kwargs)
 

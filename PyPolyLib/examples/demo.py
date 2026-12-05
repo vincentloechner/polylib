@@ -23,11 +23,11 @@ a.plot()
 i = a * b
 print("plotting (a-i) and i in window1 and (b-i) in window2")
 # plot (the border of a) and (a as the two subsets: (a-i) + i) in window1:
-a.plot(subplot=True, show_points=False, color="black")
+a.plot(subplot=True, show_points=False, color="black", title="a")
 (a-i).plot(subplot=True, color="blue")
-i.plot(interactive_update=True, color="cyan")
-                                    # leave this window open in background
+i.plot(bg=True, color="cyan", opacity=.5)
+       # run this window in background
 
 # plot (the border of b) and (b-i) in window2:
-b.plot(subplot=True, show_points=False, color="black")
-(b-i).plot(color="green")
+b.plot(subplot=True, show_points=False, color="black", title="b")
+(b-i).plot(color="darkgreen")

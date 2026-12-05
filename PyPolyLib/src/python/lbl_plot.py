@@ -18,8 +18,7 @@ class _MissingModule:
     module_name: str
     def __init__(self, module_name):
         self.module_name = module_name
-        warnings.warn(f"Missing python module {module_name}. "
-                      f"Will raise an error if you try to plot an LBL!")
+        warnings.warn(f"Missing python module {module_name}. ")
     def __getattr__(self, name):
         raise ImportError(
             f"{self.module_name} is required for this functionality. "
@@ -45,20 +44,28 @@ try:
 except ImportError:
     pv = _MissingModule("pyvista")
 
+try:
+    # pyvistaqt needs PyQt6/PySide6
+    from pyvistaqt import BackgroundPlotter
+except ImportError:
+    pv = _MissingModule("pyvistaqt/PyQt6 (background plotting unsupported)")
+    BackgroundPlotter = pv.plotter
+
 # # 2D -> not used anymore
 # import matplotlib.pyplot as plt
 # from shapely.geometry import MultiPoint
 
-# this variable is used to artificially bound an unbounded lbl being plotted,
+# this constant is used to artificially bound an unbounded lbl being plotted,
 # it is the ray/line multiplier to get an upper/lower bound
-ZOOM = 4
+RAY_MULT = 6
 
 
 # this class is used to store a list of LBLs to be plotted.
 # Contains everything that's needed to plot the right object
 # (bounded or not, bounding box, etc.)
 class LBL_view:
-    lbl = None          # the LBL it comes from
+    lbl = None      # the LBL it comes from, keep a reference there to avoid
+                    # python's garbage collector to clean it up
     color = None
     show_points:bool
     lat:pl.Matrix
@@ -66,28 +73,25 @@ class LBL_view:
     poly_convex_hull:pl.Polyhedron
     is_bounded:bool
     # build python lists of FP vertices/rays/lines of hull once:
-    vrl:tuple
+    vrl:tuple   # vertices/rays/lines
 
 if not isinstance(pv, _MissingModule):
+    # pyvista has been successfully imported, so we can use it
+
     # allow pyvista to plot polyhedra that have no integer points:
     pv.global_theme.allow_empty_mesh = True
 
     # my class to plot single LBLs with pyvista's Plotter and set object colors
-    # inherits from pyvista's Plotter class:
-    class MyWindow(pv.Plotter):
-        hue:float
-        _3D:bool
-        LBLs:list           # list of LBL_view's
-        all_bounded:bool    # they are all bounded
-        my_origin: list
-
-        def __init__(self):
+    # inherits from pyvista's background Plotter class (or pv.plotter if not
+    # available):
+    class MyWindow(BackgroundPlotter):
+        def __init__(self, *args,  **kwargs):
             self.hue = 0.0
-            self._3D = False
-            self.LBLs = []
+            self._3D:bool = False
+            self.LBLs = []          # list of LBL_view's
             self.all_bounded = True
             self.my_origin = []
-            super().__init__()
+            super().__init__(**kwargs)
 
         # round robbin hue, this is a pretty nice generator of various colors
         def color(self):
@@ -96,16 +100,15 @@ if not isinstance(pv, _MissingModule):
 
 
 # This is not very nice, but it's the best way to do it.
-# A new window will be added to the list at each call to the plot function
+# A new window will be added to this list at each call to the plot function
 # (unless subplot == True)
-_lbl_plot_window = []
-
+_lbl_plot_window: list["MyWindow | None"] = [None]
 
 # main plotting function
 def lbl_plot(
         lbl, *args,
         show_points=True, subplot=False, show_grid="custom", color=None,
-        **kwargs
+        bg=False, opacity=1, **kwargs
     ):
     """
     Plots the LBL using the pyvista plotting library
@@ -119,26 +122,26 @@ def lbl_plot(
     - show_grid (string): 'custom', 'full box', 'pyvista' or None
         can be extended in future versions (default: 'custom')
     - color (string): color used to plot this object (default: random for each
-        sub-LBL of the union)
-    - supplementary arguments are transmitted to the plotter function
-      (pyvista's plotter.show(**kwargs))
-      Example usage: you can set option "interactive_update=True" to
-      continue running python and get another plot window. Rendering will be
-      ensured by the latest call to LBL.plot(). All currently opened plot
-      windows will be closed when one of them is closed.
+        single LBL of the union)
+    - bg (boolean): background task, non blocking (default: False)
+    - opacity (float): this window opacity (default: 1.0)
+    - title (string): window title (needs to be set by the first call if there
+        are subplots)
     """
     global _lbl_plot_window
 
     if isinstance(pv, _MissingModule):
         pv.fail()
 
-    # initialize the global list of windows if it's empty
-    if _lbl_plot_window == []:
-        _lbl_plot_window.append(MyWindow())
-    # get the last opened window
-    plotter = _lbl_plot_window[-1]  # inherits from pv.plotter
+    # get the last opened window or open a new one
+    if _lbl_plot_window[-1] is None:
+        plotter = MyWindow(**kwargs)
+        _lbl_plot_window[-1] = plotter
+    else:
+        plotter = _lbl_plot_window[-1]  # inherits from pv.plotter/BackgroundPlotter
 
     node = lbl._lbl
+    # TODO: remove?
     if node is None:
         return
 
@@ -198,19 +201,24 @@ def lbl_plot(
         if len(_lbl_plot_window) > 1:
             _set_global_scale()
 
-        # get in main graphic loop
-        # (blocking unless you set "interactive_update=True")
-        plotter.show(**kwargs)
+        # update window (get in blocking graphical loop unless
+        # BackgroundPlotter has been imported)
+        plotter.app_window.setWindowOpacity(opacity)
+        plotter.show()
 
-        # you cannot keep older windows open once you leave the main loop
-        if "interactive_update" not in kwargs:
-            # ensure everything is closed properly
-            pv.close_all()
-            _lbl_plot_window = []
+        if not bg:
+            # blocking graphical loop here:
+            plotter.app.exec()
 
-        # will open a new window in a subsequent call
-        # (not done if subplot==True)
-        _lbl_plot_window.append(MyWindow())
+            # be sure to close everything when this ends
+            for w in _lbl_plot_window:
+                if w:
+                    w.close()
+                del w
+            _lbl_plot_window = [None]
+        else:
+            # will open a new window in a subsequent call
+            _lbl_plot_window.append(None)
 
 
 
@@ -248,13 +256,15 @@ def _render_LBLs(plotter):
 
 
 def _set_global_scale():
-
-    maxscale = max(p.camera.parallel_scale for p in _lbl_plot_window)
+    max_scale = max(p.camera.parallel_scale for p in _lbl_plot_window if p is not None)
 
     for p in _lbl_plot_window:
-        p.camera.parallel_scale = maxscale
-    for p in _lbl_plot_window[:-1]:
-        p.update()
+        if p is not None:
+            p.camera.parallel_scale = max_scale
+    # after all updates:
+    for p in _lbl_plot_window:
+        if p is not None:
+            p.update()
 
 
 def _darker(color, factor=0.7):
@@ -267,7 +277,7 @@ def _darker(color, factor=0.7):
     return colorsys.hls_to_rgb(h, l, s)
 
 
-def _show_grid(window, color="red", full_bbox=False):
+def _show_grid(plotter, color="red", full_bbox=False):
     """
     Draw the coordinates of the origin, axes along i, j(, k), and
     grids in the basis planes.
@@ -276,8 +286,7 @@ def _show_grid(window, color="red", full_bbox=False):
         plotter.add_mesh(pv.Line(p1, p2), line_width=1,
                         show_scalar_bar=False, color=color)
 
-    plotter = window
-    _3D = window._3D
+    _3D = plotter._3D
     text_color = _darker(color, .4)
 
     # set bounds
@@ -295,6 +304,12 @@ def _show_grid(window, color="red", full_bbox=False):
         plotter.my_origin = origin
     else:
         origin = _lbl_plot_window[0].my_origin
+        xmin = min(xmin, origin[0])
+        xmax = max(xmax, origin[0])
+        ymin = min(ymin, origin[1])
+        ymax = max(ymax, origin[1])
+        zmin = min(zmin, origin[2])
+        zmax = max(zmax, origin[2])
 
     # draw axes:
     plotter.add_mesh(
@@ -416,7 +431,7 @@ def _bounding_box_lbl(lbl_list):
     """Compute a bounding box of an unbounded lbl (only necessary constraints).
 
     Get all vertices and rays/lines, then compute a box of
-      vertices + ZOOM*rays +- ZOOM*lines.
+      vertices + RAY_MULT*rays +- RAY_MULT*lines.
 
     lbl_list is a list of: (lat, poly_coordinate, poly_convex_hull, is_bounded)
     """
@@ -447,15 +462,15 @@ def _bounding_box_lbl(lbl_list):
     # scan the rays to add them to the mini/maxi values if needed
     for r in rays:
         for d in range(dim):
-            mini[d] = min(mini[d], mini[d] + ZOOM * r[d])
-            maxi[d] = max(maxi[d], maxi[d] + ZOOM * r[d])
+            mini[d] = min(mini[d], mini[d] + RAY_MULT * r[d])
+            maxi[d] = max(maxi[d], maxi[d] + RAY_MULT * r[d])
     # scan the lines to add/substract them to the mini/maxi values if needed
     for l in lines:
         for d in range(dim):
-            mini[d] = min(mini[d], mini[d] + ZOOM * l[d])
-            mini[d] = min(mini[d], mini[d] - ZOOM * l[d])
-            maxi[d] = max(maxi[d], maxi[d] + ZOOM * l[d])
-            maxi[d] = max(maxi[d], maxi[d] - ZOOM * l[d])
+            mini[d] = min(mini[d], mini[d] + RAY_MULT * l[d])
+            mini[d] = min(mini[d], mini[d] - RAY_MULT * l[d])
+            maxi[d] = max(maxi[d], maxi[d] + RAY_MULT * l[d])
+            maxi[d] = max(maxi[d], maxi[d] - RAY_MULT * l[d])
 
     # compute the constraints to be added to the hull polyhedra:
     constraints_str = f"{dim * 2} {dim + 2}\n"
