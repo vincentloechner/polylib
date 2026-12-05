@@ -45,15 +45,14 @@ except ImportError:
     pv = _MissingModule("pyvista")
 
 try:
-    # pyvistaqt needs PyQt6/PySide6
-    from pyvistaqt import BackgroundPlotter
-except ImportError:
-    pv = _MissingModule("pyvistaqt/PyQt6 (background plotting unsupported)")
-    BackgroundPlotter = pv.plotter
+    from pyvistaqt import BackgroundPlotter as _BasePlotter
+    HAS_PYVISTAQT = True
+except (ImportError, RuntimeError):
+    _BasePlotter = pv.Plotter
+    # the background plotter and opacity control will not be available.
+    pyvistaqt = _MissingModule("pyvistaqt/PyQt6 (background plotting and opacity unsupported)")
+    HAS_PYVISTAQT = False
 
-# # 2D -> not used anymore
-# import matplotlib.pyplot as plt
-# from shapely.geometry import MultiPoint
 
 # this constant is used to artificially bound an unbounded lbl being plotted,
 # it is the ray/line multiplier to get an upper/lower bound
@@ -72,8 +71,9 @@ class LBL_view:
     poly_coordinate:pl.Polyhedron
     poly_convex_hull:pl.Polyhedron
     is_bounded:bool
-    # build python lists of FP vertices/rays/lines of hull once:
+    # build python lists of (floats) vertices/rays/lines of hull once:
     vrl:tuple   # vertices/rays/lines
+
 
 if not isinstance(pv, _MissingModule):
     # pyvista has been successfully imported, so we can use it
@@ -84,7 +84,7 @@ if not isinstance(pv, _MissingModule):
     # my class to plot single LBLs with pyvista's Plotter and set object colors
     # inherits from pyvista's background Plotter class (or pv.plotter if not
     # available):
-    class MyWindow(BackgroundPlotter):
+    class MyWindow(_BasePlotter):
         def __init__(self, *args,  **kwargs):
             self.hue = 0.0
             self._3D:bool = False
@@ -201,24 +201,26 @@ def lbl_plot(
         if len(_lbl_plot_window) > 1:
             _set_global_scale()
 
-        # update window (get in blocking graphical loop unless
-        # BackgroundPlotter has been imported)
-        plotter.app_window.setWindowOpacity(opacity)
+        if HAS_PYVISTAQT:
+            plotter.app_window.setWindowOpacity(opacity)
+
+        # update window (get in blocking graphical loop if not HAS_PYVISTAQT)
         plotter.show()
 
-        if not bg:
-            # blocking graphical loop here:
-            plotter.app.exec()
+        if bg and HAS_PYVISTAQT:
+            # will open a new window in a subsequent call
+            _lbl_plot_window.append(None)
+        else:
+            if HAS_PYVISTAQT:
+                # blocking graphical loop here:
+                plotter.app.exec()
 
-            # be sure to close everything when this ends
+            # be sure to close all remaining windows when this ends
             for w in _lbl_plot_window:
                 if w:
                     w.close()
                 del w
             _lbl_plot_window = [None]
-        else:
-            # will open a new window in a subsequent call
-            _lbl_plot_window.append(None)
 
 
 
