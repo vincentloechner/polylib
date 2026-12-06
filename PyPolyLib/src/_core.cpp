@@ -156,7 +156,10 @@ PYBIND11_MODULE(_core, m) {
             int j = idx[1].cast<int>();
             return get_value_from_matrix(p.value_ptr, i, j);
         });
-    // Main Polyhedron class: polyhedral domain
+    // Main Polyhedron class: Polyhedron.
+    // all the methods available here handle SINGLE POLYHEDRA only, not domain
+    // (linked lists of polyhedra)
+    // The .next pointer is available to iterate over the domain of polyhedra
     py::class_<Polyhedron, PolyhedronPtr>(m, "Polyhedron")
         // Polyhedron properties
         .def_readonly("dimension",      &Polyhedron::Dimension)
@@ -185,12 +188,12 @@ PYBIND11_MODULE(_core, m) {
         .def("print", [](Polyhedron &self) {
             Polyhedron_Print(stdout, " %s", &self);
         })
-        .def("copy_single_pol", [](Polyhedron &self) {
+        .def("copy", [](Polyhedron &self) {
             return PolyhedronPtr(Polyhedron_Copy(&self));
         })
-        .def("copy", [](Polyhedron &self) {
-            return PolyhedronPtr(Domain_Copy(&self));
-        })
+        // .def("copy_domain", [](Polyhedron &self) {
+        //     return PolyhedronPtr(Domain_Copy(&self));
+        // })
         .def("image", [](Polyhedron &self, Matrix &m) {
             return PolyhedronPtr(Polyhedron_Image(&self, &m, MAX_RAYS));
         }, py::arg("matrix"))
