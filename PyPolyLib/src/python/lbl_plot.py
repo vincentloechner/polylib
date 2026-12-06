@@ -5,7 +5,6 @@ Typical usage:
     a = LBL("{(i, j) | 1 <= i <= 10, 1 <= j <= 10}")
     a.plot()
 """
-import sys
 from . import _core as pl
 from . import lbl
 
@@ -13,7 +12,8 @@ import math
 import warnings
 
 # Do not depend on the optional python modules, only warn the user that
-# plotting is impossible if they are not installed.
+# plotting is not available if they are not installed.
+# Raise an error if trying to call a function that requires the module.
 class _MissingModule:
     module_name: str
     def __init__(self, module_name):
@@ -29,81 +29,88 @@ try:
     import numpy as np
 except ImportError:
     np = _MissingModule("numpy")
-
-# plotting libs:
 try:
     from scipy import spatial
 except ImportError:
     spatial = _MissingModule("scipy")
 
+# plotting libs:
 # this one is standard:
 import colorsys
 
 try:
     import pyvista as pv
+    try:
+        from pyvistaqt import BackgroundPlotter as _BasePlotter
+        HAS_PYVISTAQT = True
+    except (ImportError, RuntimeError):
+        _BasePlotter = pv.Plotter
+        # the background plotter and opacity control will not be available.
+        # do not warn the user, it's annoying each time you import:
+        # pyvistaqt = _MissingModule("pyvistaqt/PyQt6 (background plotting and opacity unsupported)")
+        HAS_PYVISTAQT = False
 except ImportError:
     pv = _MissingModule("pyvista")
-
-try:
-    from pyvistaqt import BackgroundPlotter as _BasePlotter
-    HAS_PYVISTAQT = True
-except (ImportError, RuntimeError):
-    _BasePlotter = pv.Plotter
-    # the background plotter and opacity control will not be available.
-    # do not warn the user, it's annoying each time you import:
-    # pyvistaqt = _MissingModule("pyvistaqt/PyQt6 (background plotting and opacity unsupported)")
+    _BasePlotter = None
     HAS_PYVISTAQT = False
 
 
+
 # this constant is used to artificially bound an unbounded lbl being plotted,
-# it is the ray/line multiplier to get an upper/lower bound
+# it is the ray/line multiplier to extend the bounding box from the vertices.
 RAY_MULT = 6
 
 
-# this class is used to store a list of LBLs to be plotted.
-# Contains everything that's needed to plot the right object
-# (bounded or not, bounding box, etc.)
-class LBL_view:
-    lbl = None      # the LBL it comes from, keep a reference there to avoid
-                    # python's garbage collector to clean it up
-    color = None
-    show_points:bool
-    lat:pl.Matrix
-    poly_coordinate:pl.Polyhedron
-    poly_convex_hull:pl.Polyhedron
-    is_bounded:bool
-    # build python lists of (floats) vertices/rays/lines of hull once:
-    vrl:tuple   # vertices/rays/lines
+# this class is used to store a single LBL to be plotted.
+# Contains everything that's needed to plot the right convex object
+# (3D lattice, vertices/rays/lines, etc.), but can be unbounded!
+# keep a reference to the origin union of LBLs to avoid garbage collection
+# (useful when plotting in background)
+class _LBL_view:
+    def __init__(self, lbl, color, lat, p, show_points):
+        self.lbl = lbl
+        self.color = color
+        self.lat = lat
+        self.poly_coordinate = p
+        self.poly_convex_hull = p.image(lat)
+        self.show_points = show_points
+        # keep a local list of vertices, rays, lines in the view for later use
+        self.vrl = _get_vertices(self.poly_convex_hull)
+        if self.vrl[1].size > 0 or self.vrl[2].size > 0:
+            self.is_bounded = False
+        else:
+            self.is_bounded = True
 
 
-if not isinstance(pv, _MissingModule):
-    # pyvista has been successfully imported, so we can use it
+if _BasePlotter is not None:
+    # pyvista has been successfully imported
 
     # allow pyvista to plot polyhedra that have no integer points:
     pv.global_theme.allow_empty_mesh = True
 
-    # my class to plot single LBLs with pyvista's Plotter and set object colors
-    # inherits from pyvista's background Plotter class (or pv.plotter if not
-    # available):
-    class MyWindow(_BasePlotter):
+    # my class to plot LBLs and set object colors
+    # inherits from _BasePlotter: pyvistaqt Background Plotter if available,
+    # otherwise it inherits from pyvista Plotter
+    class MyWindow(_BasePlotter):  # type: ignore[reportGeneralTypeIssues]
         def __init__(self, *args,  **kwargs):
             self.hue = 0.0
-            self._3D:bool = False
-            self.LBLs = []          # list of LBL_view's
-            self.all_bounded = True
-            self.my_origin = []
+            self._3D:bool = False   # True if any of the LBLs is 3D
+            self.all_bounded = True # False if any of the LBLs is unbounded
+            self.LBL_views = []     # List of single LBL view's
+            self.my_origin = []     # origin of the (first) plot, reused in all
+                                    # plots for windows view consistency
             super().__init__(**kwargs)
 
         # round robbin hue, this is a pretty nice generator of various colors
         def color(self):
             self.hue = (self.hue + 0.618033988749895) % 1.0
-            return colorsys.hsv_to_rgb(self.hue, .55, .9)
+            return colorsys.hsv_to_rgb(self.hue, .65, .9)
 
 
-# This is not very nice, but it's the best way to do it.
-# A new window will be added to this list at each call to the plot function
-# (unless subplot == True)
+# A new window will be opened and stored at the end of this global list at
+# each call to the plot function (unless subplot == True)
 _lbl_plot_window: list["MyWindow | None"] = [None]
+
 
 # main plotting function
 def lbl_plot(
@@ -139,14 +146,11 @@ def lbl_plot(
         plotter = MyWindow(**kwargs)
         _lbl_plot_window[-1] = plotter
     else:
-        plotter = _lbl_plot_window[-1]  # inherits from pv.plotter/BackgroundPlotter
+        plotter = _lbl_plot_window[-1]
 
     node = lbl._lbl
-    # TODO: remove?
-    if node is None:
-        return
 
-    # build a python list of single LBL views and add it to plotter.LBLs:
+    # build a python list of single LBL views and add it to plotter.LBL_views:
     while node is not None:
         p = node.P
         if node.Lat.nbrows - 1 >= 3:
@@ -155,21 +159,10 @@ def lbl_plot(
         # loop over polyhedra inside node
         while p is not None:
             # add each single LBL view to the list
-            view = LBL_view()
-            view.lbl = lbl
-            view.color = color
-            view.lat = lat
-            view.poly_coordinate = p
-            view.poly_convex_hull = p.image(lat)
-            view.show_points = show_points
-            # keep a local list of vertices, rays, lines in the view for later use
-            view.vrl = _get_vertices(view.poly_convex_hull)
-            if view.vrl[1] or view.vrl[2]:
-                view.is_bounded = False
+            view = _LBL_view(lbl, color, lat, p, show_points)
+            if not view.is_bounded:
                 plotter.all_bounded = False
-            else:
-                view.is_bounded = True
-            plotter.LBLs.append(view)
+            plotter.LBL_views.append(view)
 
             p = p.next
         node = node.next
@@ -223,7 +216,7 @@ def lbl_plot(
                 # blocking graphical loop here:
                 plotter.app.exec()
 
-            # be sure to close all remaining windows when this ends
+            # make sure to close all remaining windows when this ends
             for w in _lbl_plot_window:
                 if w:
                     w.close()
@@ -234,23 +227,25 @@ def lbl_plot(
 
 def _render_LBLs(plotter):
     # If some lbls are unbounded, compute a bounding box globally
-    # (modify the plotter.LBLs)
+    # (modify the plotter.LBL_views)
     bbox = None
     if not plotter.all_bounded:
         # get the matrix of constraints of a bounding box
-        bbox = _bounding_box_lbl(plotter.LBLs)
+        bbox = _bounding_box_lbl(plotter.LBL_views)
 
     # loop over lattices and polyhedral domains to plot them
-    for view in plotter.LBLs:
-        lat, poly_coordinate, poly_convex_hull = view.lat, view.poly_coordinate, view.poly_convex_hull
-        if bbox:
+    for view in plotter.LBL_views:
+        lat = view.lat
+        poly_coordinate = view.poly_coordinate
+        poly_convex_hull = view.poly_convex_hull
+        if not view.is_bounded:
             poly_convex_hull = poly_convex_hull.add_constraints(bbox)
             bounded_coord = poly_convex_hull.preimage(lat)
             poly_coordinate = poly_coordinate.intersect(bounded_coord)
         if view.color is None:
             view.color = plotter.color()
-        mesh = _poly2pyvista(poly_convex_hull, view.poly_convex_hull, view.vrl)
-        if mesh:
+        mesh = _poly2pyvista(poly_convex_hull, view)
+        if mesh is not None:
             plotter.add_mesh(mesh,
                             show_edges=True,
                             opacity=.25, color=view.color)
@@ -437,25 +432,26 @@ def _show_grid(plotter, color="red", full_bbox=False):
                 _line((xmin, ymin, z), (xmax, ymin, z))
                 _line((xmin, ymax, z), (xmax, ymax, z))
 
-def _bounding_box_lbl(lbl_list):
-    """Compute a bounding box of an unbounded lbl (only necessary constraints).
 
-    Get all vertices and rays/lines, then compute a box of
-      vertices + RAY_MULT*rays +- RAY_MULT*lines.
+def _bounding_box_lbl(lbl_views):
+    """Compute a bounding box of a list of lbl_views.
 
-    lbl_list is a list of: (lat, poly_coordinate, poly_convex_hull, is_bounded)
+    Get *all* vertices, rays, and lines of all polyhedra, then compute a box of
+    vertices + RAY_MULT*rays +- RAY_MULT*lines.
+
+    Return a PolyLib matrix of constraints of the bounding box.
     """
-    if not lbl_list:
+    if not lbl_views:
         # empty lbl?
         return None
     # all poly's (convex hulls) have the same dimension
-    dim = lbl_list[0].poly_convex_hull.dimension
+    dim = lbl_views[0].poly_convex_hull.dimension
 
     # all vertices/rays/lines of all hulls
     vertices = []
     rays = []
     lines = []
-    for view in lbl_list:
+    for view in lbl_views:
         vertices.extend(view.vrl[0])
         rays.extend(view.vrl[1])
         lines.extend(view.vrl[2])
@@ -482,6 +478,10 @@ def _bounding_box_lbl(lbl_list):
             maxi[d] = max(maxi[d], maxi[d] + RAY_MULT * l[d])
             maxi[d] = max(maxi[d], maxi[d] - RAY_MULT * l[d])
 
+    # keep min/max values in the view for later use
+    for view in lbl_views:
+        view._bbox = np.array([mini, maxi], dtype=float)
+
     # compute the constraints to be added to the hull polyhedra:
     constraints_str = f"{dim * 2} {dim + 2}\n"
     for i in range(dim):
@@ -497,16 +497,22 @@ def _bounding_box_lbl(lbl_list):
     return bbox_constraints
 
 
-def _poly2pyvista(poly, poly_unbounded, vrl):
-    """Transform a PolyLib 3D Polyhedron into a PyVista polyhedron."""
+def _poly2pyvista(poly, view):
+    """Transform a PolyLib 3D Polyhedron into a PyVista polyhedron.
+
+    poly is the bounded polyhedron (with bounding box constraints added)
+    view is the _LBL_view object containing the original unbounded polyhedron
+        and its vertices/rays/lines
+    """
+    poly_unbounded = view.poly_convex_hull
+    vrl = view.vrl
 
     # vertices (of the bounded poly): as the list of tuples of FP coordinates
     vertices, _, _ = _get_vertices(poly)
-    if not vertices:
-        return []
-    vertices = np.asarray(vertices, dtype=float)
+    if vertices.size == 0:
+        return None
 
-    # build faces: as the (flat) list of faces
+    # build faces: as the flat list of faces
     # [num_vertices, vertex0, vertex1..., num_vertices2, vertex2, vertex3...]
     faces = []
     dim = poly.dimension
@@ -529,8 +535,9 @@ def _poly2pyvista(poly, poly_unbounded, vrl):
         if len(face) >= 3:
             face = _order_face_indices(vertices, face, normal)
             faces.extend([len(face)] + face)
+
     if faces:
-        # # thought that was a good idea, but it's not so nice (not visible):
+        # # It's not so nice (not visible enough...):
         # # add lines around vertices: in the directions of + ray and +- line.
         # infinite_directions = []
         # for v in vertices:
@@ -551,12 +558,23 @@ def _poly2pyvista(poly, poly_unbounded, vrl):
         #                     (v[0]-l[0], v[1]-l[1], v[2]-l[2]))
         #         )
 
-        return pv.PolyData(vertices, faces) # + infinite_directions
-    return []
+        # # try using pyvista's clip box:
+        # if vrl[1].size > 0 or vrl[2].size > 0:
+        #     # unbounded polyhedron, clip it to a box:
+        #     bbox = view._bbox
+        #     # build a box from the constraints
+        #     box = pv.Box(bounds=(
+        #                     bbox[0, 0], bbox[1, 0],
+        #                     bbox[0, 1], bbox[1, 1],
+        #                     bbox[0, 2], bbox[1, 2]
+        #                 ))
+        #     print("Clipping unbounded polyhedron to box:", box.bounds)
+        #     return pv.PolyData(vertices, faces).clip_box(box.bounds)
+
+        return pv.PolyData(vertices, faces)
 
 
 def _order_face_indices(vertices, face_indices, normal):
-    face_indices = np.asarray(face_indices, dtype=int)
     ordered_local = _order_face(vertices[face_indices], normal)
     return [face_indices[i] for i in ordered_local]
 
@@ -596,7 +614,9 @@ def _order_face(vertices, normal):
 
 
 def _get_vertices(poly):
-    """Return the vertices/rays/lines of poly as lists of tuples of floats.
+    """Return the vertices/rays/lines of poly as lists of np arrays of floats.
+
+    rays and lines are normalized to unit length, vertices are in floating point
     """
     vertices = []
     rays = []
@@ -607,17 +627,22 @@ def _get_vertices(poly):
     for v in range(poly.nbrays):
         if poly_ray[v, 0] == 0:
             # line
-            lines.append(tuple(poly_ray[v, x+1] for x in range(dim)))
+            l = np.asarray([poly_ray[v, x+1] for x in range(dim)], dtype=float)
+            lines.append(l / np.linalg.norm(l))
         else:
             v_div = poly_ray[v, dim + 1]
             if v_div == 0:
                 # ray
-                rays.append(tuple(poly_ray[v, x+1] for x in range(dim)))
+                r = np.asarray([poly_ray[v, x+1] for x in range(dim)],
+                               dtype=float)
+                rays.append(r / np.linalg.norm(r))
             else:
                 # vertex
-                vertices.append(tuple(poly_ray[v, x+1]/v_div for x in range(dim)))
+                vertices.append(np.asarray(
+                    [poly_ray[v, x+1]/v_div for x in range(dim)],
+                    dtype=float))
 
-    return vertices, rays, lines
+    return np.asarray(vertices), np.asarray(rays), np.asarray(lines)
 
 
 def _lat3D(node_lat):
