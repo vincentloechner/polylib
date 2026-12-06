@@ -317,7 +317,7 @@ class LBL:
     while node is not None:
       poly = node.P
       while poly is not None:
-        result.append(LBL(pl.LBLAlloc(node.Lat, poly.copy_single_pol())))
+        result.append(LBL(pl.LBLAlloc(node.Lat, poly.copy())))
         poly = poly.next
       node = node.next
 
