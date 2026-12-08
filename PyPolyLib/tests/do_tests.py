@@ -30,8 +30,9 @@ def do_tests(tests, test_func, fail_func=do_nothing):
 
     # clean buffers
     for i in range(len(tests)):
-        tests[i] = None 
+        tests[i] = None
     PolylibClose()
 
     # exit code = number of failed tests (0 == success)
-    sys.exit(failed)
+    if failed:
+        sys.exit(failed)

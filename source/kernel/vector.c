@@ -934,9 +934,10 @@ void free_value_cache() {
   // just in case someone calls polylib again afterwards
   cache_size = 0;
 
-#ifdef THREAD_SAFE_POLYLIB
+  #ifdef THREAD_SAFE_POLYLIB
   // remove the key and free the cache holder array
   pthread_key_delete(cache_key);
+  once_cache = PTHREAD_ONCE_INIT;
   free(cache);
 #endif // THREAD_SAFE_POLYLIB
 }

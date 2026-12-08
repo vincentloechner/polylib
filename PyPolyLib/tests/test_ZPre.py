@@ -29,5 +29,4 @@ preimage_tests = [
 
 
 from do_tests import do_tests
-
 do_tests(preimage_tests, preimage_test_func)
