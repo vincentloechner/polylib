@@ -6,7 +6,7 @@ from pypolylib import LBL
 
 # a is a rectangular parallelepiped touching the origin on its j face
 # (only even j's)
-a = LBL("{(i, 2j, k) | -2 <= i <= 4, 0 <= j <= 4, 0 <= k <= 2}")
+a = LBL("{(i, 2j, k) | -2 <= i <= 5, j >= 0, 0 <= k <= 2}")
 
 # b is a dense cone from the origin
 b = LBL("{(i, j, k) |  0 <= i , 0 <= j <= i, 0 <= k <= i}") #, k<5}")

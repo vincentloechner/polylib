@@ -121,7 +121,7 @@ _lbl_plot_window: list["MyWindow | None"] = [None]
 def lbl_plot(
         lbl, *args,
         show_points=True, subplot=False, show_grid="custom", color=None,
-        bg=False, opacity=1, **kwargs
+        bg=False, opacity=1, zoom_multiplier=6, **kwargs
     ):
     """
     Plots the LBL using the pyvista plotting library
@@ -140,6 +140,8 @@ def lbl_plot(
     - opacity (float): this window opacity (default: 1.0)
     - title (string): window title (needs to be set by the first call if there
         are subplots)
+    - zoom_multiplier: default multiplier applied to rays/lines to extend the
+        base vertices along all infinite directions (default: 6)
     """
     global _lbl_plot_window
 
@@ -178,7 +180,7 @@ def lbl_plot(
     # some LBLs in the same window (to the view list) and do the rendering
     if not subplot:
         # this is the main part that will render all single LBLs
-        _render_LBLs(plotter)
+        _render_LBLs(plotter, zoom_multiplier)
         if not plotter._3D:
             # this is a 2D plot in a 3D scene, disable z-axis:
             plotter.enable_2d_style()
@@ -230,7 +232,7 @@ def lbl_plot(
 
 
 
-def _render_LBLs(plotter):
+def _render_LBLs(plotter, zoom_multiplier):
     """
     Render all single LBLs in the plotter.LBL_views list.
     """
@@ -240,7 +242,7 @@ def _render_LBLs(plotter):
     bbox_large = None
     if not plotter.all_bounded:
         # get the matrix of constraints of the bounding box
-        bbox = _bounding_box_lbl(plotter.LBL_views)
+        bbox = _bounding_box_lbl(plotter.LBL_views, zoom_multiplier)
         constant_dim = bbox.nbcolumns - 1
         bbox_large = bbox.copy()
         for i in range(0, bbox_large.nbrows, 2):
@@ -253,28 +255,24 @@ def _render_LBLs(plotter):
             view.color = plotter.color() # get a random color
         lat = view.lat
         poly_coordinate = view.poly_coordinate
-        poly_convex_hull = view.poly_convex_hull
+        poly_hull = view.poly_convex_hull
         poly_large_hull = None
 
         if not view.is_bounded:
-            # compute poly_bounded: bound it to the bbox
-            poly_large_hull = poly_convex_hull.add_constraints(bbox_large)
-            poly_convex_hull = poly_convex_hull.add_constraints(bbox)
-            bounded_coord = poly_convex_hull.preimage(lat)
+            # compute poly_hull: bound it to the bbox
+            poly_large_hull = poly_hull.add_constraints(bbox_large)
+            poly_hull = poly_hull.add_constraints(bbox)
+            bounded_coord = poly_hull.preimage(lat)
             poly_coordinate = poly_coordinate.intersect(bounded_coord)
 
-        mesh, unbounded_mesh = _poly2pyvista(poly_convex_hull, view, poly_large_hull)
+        meshes = _poly2pyvista(view, poly_hull, poly_large_hull)
 
-        if mesh is not None:
-            plotter.add_mesh(mesh,
+        opacity = .35
+        for m in meshes:
+            plotter.add_mesh(m,
                              show_edges=True,
-                             opacity=.35, color=view.color)
-            if unbounded_mesh is not None:
-                # better transparency rendering (or not)
-                # plotter.enable_depth_peeling()
-                plotter.add_mesh(unbounded_mesh,
-                                 show_edges=True,
-                                 opacity=.3, color=view.color)
+                             opacity=opacity, color=view.color)
+            opacity *= .8   # the next one will be lighter
 
         if view.show_points:
             points = list(lbl._iter_single_lbl(lat, poly_coordinate,
@@ -460,7 +458,7 @@ def _show_grid(plotter, color="red", full_bbox=False):
                 _line((xmin, ymax, z), (xmax, ymax, z))
 
 
-def _bounding_box_lbl(lbl_views):
+def _bounding_box_lbl(lbl_views, zoom_multiplier):
     """Compute a bounding box of a list of lbl_views.
 
     Get *all* vertices, rays, and lines of all polyhedra, then compute a box of
@@ -475,40 +473,20 @@ def _bounding_box_lbl(lbl_views):
     dim = lbl_views[0].poly_convex_hull.dimension
 
     # all vertices/rays/lines of all hulls
-    vertices = []
-    rays = []
-    lines = []
-    for view in lbl_views:
-        vertices.extend(view.vrl[0])
-        rays.extend(view.vrl[1])
-        lines.extend(view.vrl[2])
-
+    vertices = np.vstack([view.vrl[0] for view in lbl_views])
+    rays = np.vstack([view.vrl[1] for view in lbl_views])
+    lines = np.vstack([view.vrl[2] for view in lbl_views])
     # vertices is a non-empty list of tuples of floats
     # rays+lines is a non-empty list of tuples of integers
-    vmini = [0] * dim
-    vmaxi = [0] * dim
-    for d in range(dim):
-        vmini[d] = min(vertices[v][d] for v in range(len(vertices)))
-        vmaxi[d] = max(vertices[v][d] for v in range(len(vertices)))
-    # we now have a min and max value of vertices coordinates
-    # keep min/max values in the view for later use
 
-    # for view in lbl_views:
-    #     view._bbox_hard = np.array([mini, maxi], dtype=float)
-    mini = list(vmini)
-    maxi = list(vmaxi)
-    # scan the rays to add them to the mini/maxi values
-    for r in rays:
-        for d in range(dim):
-            mini[d] = min(mini[d], vmini[d] + RAY_MULT * r[d])
-            maxi[d] = max(maxi[d], vmaxi[d] + RAY_MULT * r[d])
-    # scan the lines to add/substract them to the mini/maxi values if needed
-    for l in lines:
-        for d in range(dim):
-            mini[d] = min(mini[d], vmini[d] + RAY_MULT * l[d])
-            mini[d] = min(mini[d], vmini[d] - RAY_MULT * l[d])
-            maxi[d] = max(maxi[d], vmaxi[d] + RAY_MULT * l[d])
-            maxi[d] = max(maxi[d], vmaxi[d] - RAY_MULT * l[d])
+    directions = np.vstack((
+        np.zeros((1, dim), dtype=float),
+        rays,
+        lines,
+        -lines,
+    ))
+    mini = vertices.min(axis=0) + zoom_multiplier * directions.min(axis=0)
+    maxi = vertices.max(axis=0) + zoom_multiplier * directions.max(axis=0)
 
     # # keep min/max values in the view for later use
     # for view in lbl_views:
@@ -529,11 +507,7 @@ def _bounding_box_lbl(lbl_views):
     return bbox_constraints
 
 
-# TODO: everything could be computed in this function, the bounded convex hull,
-# the unbounded convex hull, the clip box(es), and the integer points.
-# Everything could be added in a list of meshes to be plotted.
-# or even plotted directly in this function, controlling opacity
-def _poly2pyvista(poly, view, poly_large_hull, pad_ratio=0.2):
+def _poly2pyvista(view, poly, poly_large_hull, pad_ratio=0.25):
     """Transform a PolyLib 3D Polyhedron into a PyVista polyhedron.
 
     poly is the bounded polyhedron (with bounding box constraints added)
@@ -549,7 +523,7 @@ def _poly2pyvista(poly, view, poly_large_hull, pad_ratio=0.2):
 
     # unbounded:
     if vrl[1].size > 0 or vrl[2].size > 0:
-        # 2. Compute a larger clip box around the finite vertices
+        # 2. Compute a (pad_ratio) larger clip box (default 25%)
         mins, maxs = vertices.min(axis=0), vertices.max(axis=0)
         span = max((maxs - mins).max(), 1.0)
         pad = span * pad_ratio
@@ -558,35 +532,16 @@ def _poly2pyvista(poly, view, poly_large_hull, pad_ratio=0.2):
             mins[1] - pad, maxs[1] + pad,
             mins[2] - pad, maxs[2] + pad,
         )
-        # useless:
-        # bounded_mesh = bounded_mesh.clip_box(clip_bounds, invert=False)
-
 
         # 3. Build the extended polyhedron
-
-        # # this does not work in 2D or less:
-        # Push vertices far beyond the clip box along every ray direction
-        # rays = np.vstack([vrl[1], vrl[2], -vrl[2]])
-        # L = 6.0 * span
-        # norms = np.linalg.norm(rays, axis=1, keepdims=True)
-        # unit_rays = rays[norms.ravel() > 0] / norms[norms.ravel() > 0]
-        # extended_pts = np.vstack([
-        #     vertices,
-        #     *(vertices + L * r for r in unit_rays),
-        # ])
-        # ext_hull = spatial.ConvexHull(extended_pts)
-        # ext_faces = np.hstack(
-        #     [np.full((len(ext_hull.simplices), 1), 3), ext_hull.simplices]
-        # ).ravel()
-
         ext_vert, _, _ = _get_vertices(poly_large_hull)
-
         ext_faces = build_poly_faces(ext_vert, poly_large_hull, view.poly_convex_hull)
         ext_mesh = pv.PolyData(ext_vert, ext_faces).clip_box(clip_bounds, invert=False)
-    else:
-        ext_mesh = None
 
-    return bounded_mesh, ext_mesh
+        return [bounded_mesh, ext_mesh]
+
+    else:
+        return [bounded_mesh]
 
 
 def _poly2pyvista_old(poly, view):
