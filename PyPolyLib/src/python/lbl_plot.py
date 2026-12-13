@@ -5,11 +5,12 @@ Typical usage:
     a = LBL("{(i, j) | 1 <= i <= 10, 1 <= j <= 10}")
     a.plot()
 """
+import math
+import warnings
+
 from . import _core as pl
 from . import lbl
 
-import math
-import warnings
 
 # Do not depend on the optional python modules, only warn the user that
 # plotting is not available if they are not installed.
@@ -333,6 +334,7 @@ def _show_grid(plotter, color="red", full_bbox=False):
         # by all plots if there are multiple ones
         plotter.my_origin = origin
     else:
+        assert _lbl_plot_window[0]
         origin = _lbl_plot_window[0].my_origin
         xmin = min(xmin, origin[0])
         xmax = max(xmax, origin[0])
@@ -386,16 +388,15 @@ def _show_grid(plotter, color="red", full_bbox=False):
             text_color=text_color, shape_opacity=0.0,
             justification_horizontal = "right", justification_vertical = "top",
         )
-    if _3D:
-        if zmax != origin[2]:
-            plotter.add_point_labels(
-                [(origin[0], origin[1], zmax)],
-                [f"k={int(zmax)}"],
-                always_visible=True,
-                text_color=text_color, shape_opacity=0.0,
-                justification_horizontal = "right",
-                justification_vertical = "top",
-            )
+    if _3D and zmax != origin[2]:
+        plotter.add_point_labels(
+            [(origin[0], origin[1], zmax)],
+            [f"k={int(zmax)}"],
+            always_visible=True,
+            text_color=text_color, shape_opacity=0.0,
+            justification_horizontal = "right",
+            justification_vertical = "top",
+        )
 
     # scale *10 if too many points
     LARGE = 50
@@ -468,7 +469,7 @@ def _bounding_box_lbl(lbl_views, zoom_multiplier):
     """
     if not lbl_views:
         # empty lbl?
-        return None
+        return pl.matrix_alloc(0, 2) # type: ignore
     # all poly's (convex hulls) have the same dimension
     dim = lbl_views[0].poly_convex_hull.dimension
 
@@ -493,16 +494,16 @@ def _bounding_box_lbl(lbl_views, zoom_multiplier):
     #     view._bbox = np.array([mini, maxi], dtype=float)
 
     # compute the constraints to be added to the hull polyhedra:
-    constraints_str = f"{dim * 2} {dim + 2}\n"
+    bbox_constraints = pl.matrix_alloc(dim * 2, dim + 2) # type: ignore
     for i in range(dim):
-        cons = ["1"] + ["0"] * (dim + 1)
-        cons[dim + 1] = str(math.floor(-mini[i]))
-        cons[i + 1] = "1"    # x >= mini[d]
-        constraints_str += " ".join(cons) + "\n"
-        cons[dim + 1] = str(math.ceil(maxi[i]))
-        cons[i + 1] = "-1"    # x <= maxi[d]
-        constraints_str += " ".join(cons) + "\n"
-    bbox_constraints = pl.matrix_read_from_string(constraints_str)
+        lower_row = 2 * i
+        upper_row = lower_row + 1
+        bbox_constraints[lower_row, 0] = 1
+        bbox_constraints[lower_row, i + 1] = 1  # x >= mini[i]
+        bbox_constraints[lower_row, dim + 1] = math.floor(-mini[i])
+        bbox_constraints[upper_row, 0] = 1
+        bbox_constraints[upper_row, i + 1] = -1  # x <= maxi[i]
+        bbox_constraints[upper_row, dim + 1] = math.ceil(maxi[i])
 
     return bbox_constraints
 
@@ -544,62 +545,62 @@ def _poly2pyvista(view, poly, poly_large_hull, pad_ratio=0.25):
         return [bounded_mesh]
 
 
-def _poly2pyvista_old(poly, view):
-    """Transform a PolyLib 3D Polyhedron into a PyVista polyhedron.
+# def _poly2pyvista_old(poly, view):
+#     """Transform a PolyLib 3D Polyhedron into a PyVista polyhedron.
 
-    poly is the bounded polyhedron (with bounding box constraints added)
-    view is the _LBL_view object containing the original unbounded polyhedron
-        and its vertices/rays/lines
-    """
-    poly_unbounded = view.poly_convex_hull
-    vrl = view.vrl
+#     poly is the bounded polyhedron (with bounding box constraints added)
+#     view is the _LBL_view object containing the original unbounded polyhedron
+#         and its vertices/rays/lines
+#     """
+#     poly_unbounded = view.poly_convex_hull
+#     vrl = view.vrl
 
-    # vertices (of the bounded poly): as the list of tuples of FP coordinates
-    vertices, _, _ = _get_vertices(poly)
-    if vertices.size == 0:
-        return None
+#     # vertices (of the bounded poly): as the list of tuples of FP coordinates
+#     vertices, _, _ = _get_vertices(poly)
+#     if vertices.size == 0:
+#         return None
 
-    # build faces: as the flat list of faces
-    # [num_vertices, vertex0, vertex1..., num_vertices2, vertex2, vertex3...]
-    faces = build_poly_faces(vertices, poly, view.poly_convex_hull)
+#     # build faces: as the flat list of faces
+#     # [num_vertices, vertex0, vertex1..., num_vertices2, vertex2, vertex3...]
+#     faces = build_poly_faces(vertices, poly, view.poly_convex_hull)
 
 
-    if faces:
-        # # It's not so nice (not visible enough...):
-        # # add lines around vertices: in the directions of + ray and +- line.
-        # infinite_directions = []
-        # for v in vertices:
-        #     for r in vrl[1]:
-        #         # rays
-        #         infinite_directions.append(
-        #             pv.Line((v[0], v[1], v[2]),
-        #                     (v[0]+r[0], v[1]+r[1], v[2]+r[2]))
-        #         )
-        #     for l in vrl[2]:
-        #         # lines
-        #         infinite_directions.append(
-        #             pv.Line((v[0], v[1], v[2]),
-        #                     (v[0]+l[0], v[1]+l[1], v[2]+l[2]))
-        #         )
-        #         infinite_directions.append(
-        #             pv.Line((v[0], v[1], v[2]),
-        #                     (v[0]-l[0], v[1]-l[1], v[2]-l[2]))
-        #         )
+#     if faces:
+#         # # It's not so nice (not visible enough...):
+#         # # add lines around vertices: in the directions of + ray and +- line.
+#         # infinite_directions = []
+#         # for v in vertices:
+#         #     for r in vrl[1]:
+#         #         # rays
+#         #         infinite_directions.append(
+#         #             pv.Line((v[0], v[1], v[2]),
+#         #                     (v[0]+r[0], v[1]+r[1], v[2]+r[2]))
+#         #         )
+#         #     for l in vrl[2]:
+#         #         # lines
+#         #         infinite_directions.append(
+#         #             pv.Line((v[0], v[1], v[2]),
+#         #                     (v[0]+l[0], v[1]+l[1], v[2]+l[2]))
+#         #         )
+#         #         infinite_directions.append(
+#         #             pv.Line((v[0], v[1], v[2]),
+#         #                     (v[0]-l[0], v[1]-l[1], v[2]-l[2]))
+#         #         )
 
-        # try using pyvista's clip box:
-        # if vrl[1].size > 0 or vrl[2].size > 0:
-        #     # unbounded polyhedron, clip it to a box:
-        #     bbox = view._bbox + np.array([[1, 1, 1], [-1, -1, -1]], dtype=float)
-        #     hbbox = view._bbox_hard
-        #     # build a box from the constraints
-        #     box = pv.Box(bounds=(
-        #             min(bbox[0, 0], hbbox[0, 0]), max(bbox[1, 0], hbbox[1, 0]),
-        #             min(bbox[0, 1], hbbox[0, 1]), max(bbox[1, 1], hbbox[1, 1]),
-        #             min(bbox[0, 2], hbbox[0, 2]), max(bbox[1, 2], hbbox[1, 2])
-        #         ))
-        #     return pv.PolyData(vertices, faces).clip_box(box.bounds, invert=False)
+#         # try using pyvista's clip box:
+#         # if vrl[1].size > 0 or vrl[2].size > 0:
+#         #     # unbounded polyhedron, clip it to a box:
+#         #     bbox = view._bbox + np.array([[1, 1, 1], [-1, -1, -1]], dtype=float)
+#         #     hbbox = view._bbox_hard
+#         #     # build a box from the constraints
+#         #     box = pv.Box(bounds=(
+#         #             min(bbox[0, 0], hbbox[0, 0]), max(bbox[1, 0], hbbox[1, 0]),
+#         #             min(bbox[0, 1], hbbox[0, 1]), max(bbox[1, 1], hbbox[1, 1]),
+#         #             min(bbox[0, 2], hbbox[0, 2]), max(bbox[1, 2], hbbox[1, 2])
+#         #         ))
+#         #     return pv.PolyData(vertices, faces).clip_box(box.bounds, invert=False)
 
-        return pv.PolyData(vertices, faces)
+#         return pv.PolyData(vertices, faces)
 
 
 def build_poly_faces(vertices, bounded_poly, unbounded_poly):
