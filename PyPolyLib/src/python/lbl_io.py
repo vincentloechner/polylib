@@ -4,7 +4,9 @@ The four functions [LBL | Transfo] + [Read | Repr] are defined
 """
 
 import re
+
 from . import _core as pl
+
 
 def LBLRead(s):
     """
@@ -58,11 +60,11 @@ def LBLRead(s):
     lat_values.append(1)
 
     lat_str = _matrix_to_polylib_string(nb_rows_lat, nb_cols_lat, lat_values)
-    lat = pl.matrix_read_from_string(lat_str)
+    lat = pl.matrix_read_from_string(lat_str) # type: ignore
 
     # right hand side
     if rhs_str == "<empty>":
-        return pl.LBLAlloc(lat, None)
+        return pl.LBLAlloc(lat, None) # type: ignore
 
     # Constraints Matrix
     constraint_rows = _parse_constraints(rhs_str, variables)
@@ -74,10 +76,10 @@ def LBLRead(s):
         poly_values.extend(row)
 
     cmat_str = _matrix_to_polylib_string(nb_rows_poly, nb_cols_poly, poly_values)
-    cmat = pl.matrix_read_from_string(cmat_str)
+    cmat = pl.matrix_read_from_string(cmat_str) # type: ignore
 
-    poly = pl.constraints2polyhedron(cmat)
-    return pl.LBLAlloc(lat, poly)
+    poly = pl.constraints2polyhedron(cmat) # type: ignore
+    return pl.LBLAlloc(lat, poly) # type: ignore
 
 
 def LBLRepr(lbl):
@@ -317,10 +319,21 @@ def _parse_constraints(rhs_str, variables):
         list: List of lists of integers representing the PolyLib constraints
     """
     rows = []
+
+    # TODO: cleanup, a user should be allowed to write any expression
+    # including <>= separators, for example "0 <= i = j < N <= k".
+    # 1. Read first expression
+    # 2. Read separator
+    # while True
+    #   3. Read second expression
+    #   4. Build constraint and add it to rows
+    #   5. if read separator: first expr = second expr
+    #      else: break
     constraints = [c.strip() for c in rhs_str.split(',')]
     for c in constraints:
         if not c:
             continue
+
         if re.search(r'(?<![<>])=(?!=)', c) and '<=' not in c and '>=' not in c:
             parts = re.split(r'=', c)
             lhs = _parse_linear(parts[0].strip(), variables)
@@ -456,7 +469,7 @@ def TransfoRead(s):
     values.append(1)
 
     mat_str = _matrix_to_polylib_string(nb_rows, nb_cols, values)
-    return pl.matrix_read_from_string(mat_str)
+    return pl.matrix_read_from_string(mat_str) # type: ignore
 
 def TransfoRepr(mat):
 

@@ -115,11 +115,10 @@ class LBL:
                 # the _lbl underlying object has been created manually, ok
                 self._lbl = obj
             elif isinstance(obj, LBL):
-                # good enough for now:
                 self._lbl = obj._lbl.copy()
             else:
                 raise TypeError(
-                    f"expected a string or a pypolylib_core.LBL object, "
+                    f"expected a string or an LBL object, "
                     f" got <{type(obj).__name__}>"
                 )
 
@@ -325,6 +324,9 @@ class LBL:
             node = node.next
 
         return result
+
+    def copy(self):
+        return LBL(self)
 
     ######################## LBL methods overriding ########################
     def __iter__(self):
