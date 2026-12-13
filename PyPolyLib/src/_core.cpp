@@ -298,6 +298,9 @@ PYBIND11_MODULE(_core, m) {
             LBLSimplifyEmpty(self);
             return (bool)isEmptyLBL(self);
         })
+        .def("copy", [](LBL *self) {
+            return LBLPtr(LBLCopy(self));
+        })
         ;
 
 

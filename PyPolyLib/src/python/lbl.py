@@ -46,12 +46,14 @@ a.plot()
 ```
 """
 
-import math
 import gc
+import math
 
 import pypolylib._core as pl
 import pypolylib.lbl_io as io
+
 from .lbl_plot import lbl_plot
+
 
 # ──────────────────────────────────────────────────────────────
 # Functions
@@ -114,7 +116,7 @@ class LBL:
                 self._lbl = obj
             elif isinstance(obj, LBL):
                 # good enough for now:
-                self = eval(self.__repr__())
+                self._lbl = obj._lbl.copy()
             else:
                 raise TypeError(
                     f"expected a string or a pypolylib_core.LBL object, "
@@ -429,7 +431,7 @@ class Transfo:
 
     def __call__(self, a):
         if not isinstance(a, LBL):
-            raise NotImplemented
+            raise NotImplementedError
         return a.image(self)
 
     def preimage(self, a: LBL):
