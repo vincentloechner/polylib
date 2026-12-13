@@ -126,6 +126,13 @@ PYBIND11_MODULE(_core, m) {
             Matrix_Product(self, b, result);
             return MatrixPtr(result);
         }, py::arg("b"))
+        // base operations: copy, print
+        .def("print", [](Matrix &self) {
+            Matrix_Print(stdout, " %s", &self);
+        })
+        .def("copy", [](Matrix &self) {
+            return MatrixPtr(Matrix_Copy(&self));
+        })
         ;
 
     // --- Matrix creation ---
