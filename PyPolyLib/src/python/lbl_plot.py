@@ -259,6 +259,7 @@ def _render_LBLs(plotter, zoom_multiplier):
         poly_hull = view.poly_convex_hull
         poly_large_hull = None
 
+        # compute bounded polyhedra for unbounded plots
         if not view.is_bounded:
             # compute poly_hull: bound it to the bbox
             poly_large_hull = poly_hull.add_constraints(bbox_large)
@@ -266,18 +267,13 @@ def _render_LBLs(plotter, zoom_multiplier):
             bounded_coord = poly_hull.preimage(lat)
             poly_coordinate = poly_coordinate.intersect(bounded_coord)
 
-        meshes = _poly2pyvista(view, poly_hull, poly_large_hull)
+        # plot hull bounds
+        _pyvista_plot_poly(view, poly_hull, poly_large_hull, plotter)
 
-        opacity = .35
-        for m in meshes:
-            plotter.add_mesh(m,
-                             show_edges=True,
-                             opacity=opacity, color=view.color)
-            opacity *= .8   # the next one will be lighter
-
+        # plot integer points
         if view.show_points:
             points = list(lbl._iter_single_lbl(lat, poly_coordinate,
-                                                    set()))
+                                               set()))
             plotter.add_mesh(
                 pv.PolyData(np.asarray(points, dtype=float)),
                 opacity=.5, color=view.color,
@@ -508,41 +504,61 @@ def _bounding_box_lbl(lbl_views, zoom_multiplier):
     return bbox_constraints
 
 
-def _poly2pyvista(view, poly, poly_large_hull, pad_ratio=0.25):
+def _pyvista_plot_poly(view, poly, poly_large_hull, plotter, pad_ratio=0.25):
     """Transform a PolyLib 3D Polyhedron into a PyVista polyhedron.
 
     poly is the bounded polyhedron (with bounding box constraints added)
     view is the _LBL_view object containing the original unbounded polyhedron
         and its vertices/rays/lines
     """
+    bounded_mesh = None
     vrl = view.vrl
     vertices, _, _ = _get_vertices(poly)    # this one is bounded
 
     # 1. Build the finite bounded core
     core_faces = build_poly_faces(vertices, poly, view.poly_convex_hull)
-    bounded_mesh = pv.PolyData(vertices, core_faces)
+    if core_faces:
+        bounded_mesh = pv.PolyData(vertices, core_faces)
+        plotter.add_mesh(bounded_mesh,
+                            show_edges=True,
+                            opacity=.35, color=view.color)
+    elif len(vertices) == 2:
+        line = pv.Line(vertices[0], vertices[1])
+        plotter.add_mesh(line,
+                         line_width=7,
+                         show_edges=True,
+                         opacity=.35, color=view.color)
+
+    # if bounded, stop here.
+    if vrl[1].size == 0 and vrl[2].size == 0:
+        return
 
     # unbounded:
-    if vrl[1].size > 0 or vrl[2].size > 0:
-        # 2. Compute a (pad_ratio) larger clip box (default 25%)
-        mins, maxs = vertices.min(axis=0), vertices.max(axis=0)
-        span = max((maxs - mins).max(), 1.0)
-        pad = span * pad_ratio
-        clip_bounds = (
-            mins[0] - pad, maxs[0] + pad,
-            mins[1] - pad, maxs[1] + pad,
-            mins[2] - pad, maxs[2] + pad,
-        )
+    # 2. Compute a (pad_ratio) larger clip box (default 25%)
+    mins, maxs = vertices.min(axis=0), vertices.max(axis=0)
+    span = max((maxs - mins).max(), 1.0)
+    pad = span * pad_ratio
+    clip_bounds = (
+        mins[0] - pad, maxs[0] + pad,
+        mins[1] - pad, maxs[1] + pad,
+        mins[2] - pad, maxs[2] + pad,
+    )
 
-        # 3. Build the extended polyhedron
-        ext_vert, _, _ = _get_vertices(poly_large_hull)
-        ext_faces = build_poly_faces(ext_vert, poly_large_hull, view.poly_convex_hull)
+    # 3. Build the extended polyhedron
+    ext_vert, _, _ = _get_vertices(poly_large_hull)
+    ext_faces = build_poly_faces(ext_vert, poly_large_hull, view.poly_convex_hull)
+    if ext_faces:
         ext_mesh = pv.PolyData(ext_vert, ext_faces).clip_box(clip_bounds, invert=False)
+        plotter.add_mesh(ext_mesh,
+                            show_edges=True,
+                            opacity=.2, color=view.color)
+    elif len(ext_vert) == 2:
+        ext_line = pv.Line(ext_vert[0], ext_vert[1]).clip_box(clip_bounds, invert=False)
+        plotter.add_mesh(ext_line,
+                        line_width=7,
+                        show_edges=True,
+                        opacity=.35, color=view.color)
 
-        return [bounded_mesh, ext_mesh]
-
-    else:
-        return [bounded_mesh]
 
 
 # def _poly2pyvista_old(poly, view):
