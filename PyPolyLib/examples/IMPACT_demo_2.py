@@ -32,21 +32,21 @@ da.plot(subplot=True, color="yellow")
 db.plot(subplot=True, color="green")
 i.plot(color="black")
 
-# this time da is the union of 3 LBLs.
-# the library keeps the largest possible LBLs in the union.
-# you can split it using da.disjoint() but it can be complex!
-da.disjoint().plot()
+# # this time da is the union of 3 LBLs.
+# # the library keeps the largest possible LBLs in the union.
+# # you can split it using da.disjoint() but it can be complex!
+# da.disjoint().plot()
 
 
 ##############################################################################
-### plotting (a-i) and i in window1 and (b-i) in window2
+### plotting (a-i) and i in window1 and (b-i).disjoint() in window2
 
-# plot (the border of a) and (a as the two subsets: da + i) in window1:
-a.plot(subplot=True, show_points=False, title="a", color="black")
-da.plot(bg=True, color="blue")
+# plot (the border of a) and (a as Z-domain) in window1:
+a.plot(subplot=True, show_points=False, title="a - i", color="black")
+da.disjoint().plot(bg=True) #random colors --, color="yellow")
       # leave this window open in background
 
-# plot (the border of b) and db in window2:
-b.plot(subplot=True, show_points=False, color="black", title="b")
+# plot (the border of b), db, and i in window2:
+b.plot(subplot=True, show_points=False, color="black", title="b + i")
 db.plot(subplot=True, color="darkgreen")
 i.plot(bg=False, color="cyan", opacity=.5)

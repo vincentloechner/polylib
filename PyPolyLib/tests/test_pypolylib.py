@@ -1,20 +1,23 @@
 # basic pypolylib tests
 
-from pypolylib import LBL, Transfo, PolylibClose
+from pypolylib import LBL, PolylibClose, Transfo
+
 
 def main():
   """--------------------- Universe/empty LBL ----------------------"""
-  print(f"Universe/empty LBL     ", end="", flush=True)
+  print("Universe/empty LBL     ", end="", flush=True)
 
   univ = LBL("{(x, y) | }")
   assert str(univ) == 'LBL("{(i, j) | }")'
   empty = LBL("{(x, y) | 1 < 0}")
   assert str(empty) == 'LBL("{(_, _) | <empty>}")'
+  empty2 = LBL("{(x, y) | 1 = x, x = y < i = 0}")
+  assert str(empty2) == 'LBL("{(_, _) | <empty>}")'
   print("OK")
 
   """--------------------- Basic LBL manipulation ---------------------"""
-  print(f"LBL i/o                ", end="", flush=True)
-  a = LBL("{(2i, 2i+j) | 1 <= i <= 5, 1 <= j <= i}")
+  print("LBL i/o                ", end="", flush=True)
+  a = LBL("{(2i, 2i+j) | 1 <= i < 6, 0 < j <= i}")
   b = LBL("{(i,j) | j < 5}")
   assert str(a) == 'LBL("{(2i, j) | i <= 5, -2i+j - 1 >= 0, 3i-j >= 0}")'
   assert str(b) == 'LBL("{(i, j) | j <= 4}")'
@@ -26,7 +29,7 @@ def main():
   print("OK")
 
   # ----- Operations -----
-  print(f"Operations on LBLs     ", end="", flush=True)
+  print("Operations on LBLs     ", end="", flush=True)
   # union
   u = a + b
   assert str(u) == """LBL("{(2i, j) | i <= 5, -2i+j - 1 >= 0, 3i-j >= 0}") + \\
@@ -60,7 +63,7 @@ LBL("{(i, j) | j <= 4}")"""
 
   print("OK")
   """--------------------- Iterate over LBLs ---------------------"""
-  print(f"Iterate over LBLs      ", end="", flush=True)
+  print("Iterate over LBLs      ", end="", flush=True)
   assert (a)              # LBL to boolean
   assert not empty
   sA = set(a)             # build the (python-)set of points in a
@@ -72,7 +75,7 @@ LBL("{(i, j) | j <= 4}")"""
 
   print("OK")
   """--------------------- Transformations ---------------------"""
-  print(f"LBL transformations    ", end="", flush=True)
+  print("LBL transformations    ", end="", flush=True)
   t = Transfo("i, j -> 3i+1, i+j")      # t is a bijection
   assert str(t) == 'Transfo("i, j -> 3i+1, i+j")'
   im_a = a.image(t)                       # im_a = image of a under t
@@ -90,7 +93,7 @@ LBL("{(i, j) | j <= 4}")"""
 
   print("OK")
   """--------------------- Value Errors over LBLs ---------------------"""
-  print(f"Value errors over LBLs ", end="", flush=True)
+  print("Value errors over LBLs ", end="", flush=True)
   # incompatible dimensions
   c = LBL("{(i, j, k) | 0 <= i <=5, 0 <= j <= i, 0 <= k <= i}")
   try: x = a + c; assert False
@@ -103,6 +106,7 @@ LBL("{(i, j) | j <= 4}")"""
   try: list(b); assert False
   except ValueError: pass
 
+  """--------------------- Parsing errors ---------------------"""
   # parse error
   try: d = LBL("{g4r|o4ge}"); assert False
   except ValueError: pass
@@ -117,7 +121,7 @@ LBL("{(i, j) | j <= 4}")"""
 
   print("OK")
   """--------------------- Type Errors over LBLs ---------------------"""
-  print(f"Type errors over LBLs  ", end="", flush=True)
+  print("Type errors over LBLs  ", end="", flush=True)
   # image of an LBL by an LBL
   try:   a.image(b); assert False
   except TypeError: pass

@@ -37,29 +37,23 @@ def LBLRead(s):
     lhs_str = lhs_str.strip()
     rhs_str = rhs_str.strip()
 
-    # enable multicharacter variables
+    # multi-character constraints variables
     variables = re.findall(r'[a-zA-Z_][a-zA-Z0-9_]*(?![a-zA-Z0-9_])', s)
     # remove duplicates (but keep order)
     variables = list(dict.fromkeys(variables))
     n = len(variables)
 
     # Lattice matrix
-    lhs_coeffs = _parse_lhs(lhs_str, variables)
-    nb_out = len(lhs_coeffs)
-    nb_rows_lat = nb_out + 1
-    nb_cols_lat = n + 1
+    lhs_coefficients = _parse_lhs(lhs_str, variables)
 
-    lat_values = []
-    for coeffs in lhs_coeffs:
-        for v in variables:
-            lat_values.append(coeffs[v])
-        lat_values.append(coeffs['cte'])
-    # uniform line
-    for j in range(n):
-        lat_values.append(0)
-    lat_values.append(1)
+    lat_matrix = []
+    for coefficients in lhs_coefficients:
+        row = [coefficients[v] for v in variables] + [coefficients['cst']]
+        lat_matrix.append(row)
+    # homogeneous dimension
+    lat_matrix.append([0] * n + [1])
 
-    lat_str = _matrix_to_polylib_string(nb_rows_lat, nb_cols_lat, lat_values)
+    lat_str = _matrix_to_polylib_string(lat_matrix)
     lat = pl.matrix_read_from_string(lat_str) # type: ignore
 
     # right hand side
@@ -67,16 +61,13 @@ def LBLRead(s):
         return pl.LBLAlloc(lat, None) # type: ignore
 
     # Constraints Matrix
-    constraint_rows = _parse_constraints(rhs_str, variables)
-    nb_rows_poly = len(constraint_rows)
-    nb_cols_poly = n + 2  # type + variables + constante
+    constraints = _parse_constraints(rhs_str, variables)
 
-    poly_values = []
-    for row in constraint_rows:
-        poly_values.extend(row)
-
-    cmat_str = _matrix_to_polylib_string(nb_rows_poly, nb_cols_poly, poly_values)
-    cmat = pl.matrix_read_from_string(cmat_str) # type: ignore
+    if not constraints:
+        cmat = pl.matrix_read_from_string(f"0 {n+2}\n")
+    else:
+        constraints_str = _matrix_to_polylib_string(constraints)
+        cmat = pl.matrix_read_from_string(constraints_str) # type: ignore
 
     poly = pl.constraints2polyhedron(cmat) # type: ignore
     return pl.LBLAlloc(lat, poly) # type: ignore
@@ -135,9 +126,9 @@ def _single_lbl_repr(lat, poly):
                 terms.append(f"-{vname}")
             else:
                 terms.append(f"{coef}{vname}")
-        cte = lat[r, nb_vars]
-        if cte != 0:
-            terms.append(str(cte))
+        cst = lat[r, nb_vars]
+        if cst != 0:
+            terms.append(str(cst))
         if not terms:
             out_exprs.append("0")
         else:
@@ -168,16 +159,16 @@ def _single_lbl_repr(lat, poly):
     constraints = []
     for r in range(nb_constraints):
         eq_type = cmat[r, 0]  # 0 = equality, 1 = inequality
-        coeffs = [cmat[r, c+1] for c in range(dim)]
-        cte = cmat[r, dim+1]
+        coefficients = [cmat[r, c+1] for c in range(dim)]
+        cst = cmat[r, dim+1]
 
-        if coeffs == [0]*dim and cte == 1:
+        if coefficients == [0]*dim and cst == 1:
             # positivity constraint, don't print.
             continue
 
-        # Construire l'expression : sum(coeff*var) + cte >= 0
+        # Construire l'expression : sum(coeff*var) + cst >= 0
         terms = []
-        for c, coef in enumerate(coeffs):
+        for c, coef in enumerate(coefficients):
             if coef == 0:
                 continue
             vname = poly_vars[c]
@@ -189,33 +180,33 @@ def _single_lbl_repr(lat, poly):
                 terms.append(f"{coef}{vname}")
 
         if eq_type == 0:
-            # Equality : expr + cte = 0
+            # Equality : expr + cst = 0
             expr = _terms_to_str(terms)
-            if cte != 0:
-                constraints.append(f"{expr} = {-cte}")
+            if cst != 0:
+                constraints.append(f"{expr} = {-cst}")
             else:
                 constraints.append(f"{expr} = 0")
         else:
-            # Inequality: expr + cte >= 0
+            # Inequality: expr + cst >= 0
             # We want to write this in the form a <= var <= b if possible
-            non_zero = [(c, coeffs[c]) for c in range(dim) if coeffs[c] != 0]
+            non_zero = [(c, coefficients[c]) for c in range(dim) if coefficients[c] != 0]
             if len(non_zero) == 1:
                 c, coef = non_zero[0]
                 vname = poly_vars[c]
                 if coef > 0:
-                    # coef*var + cte >= 0 -> var >= -cte/coef
-                    bound = -cte // coef
+                    # coef*var + cst >= 0 -> var >= -cst/coef
+                    bound = -cst // coef
                     constraints.append(f"{vname} >= {bound}")
                 else:
-                    # coef*var + cte >= 0 -> var <= cte/(-coef)
-                    bound = cte // (-coef)
+                    # coef*var + cst >= 0 -> var <= cst/(-coef)
+                    bound = cst // (-coef)
                     constraints.append(f"{vname} <= {bound}")
             else:
                 expr = _terms_to_str(terms)
-                if cte > 0:
-                    constraints.append(f"{expr} + {cte} >= 0")
-                elif cte < 0:
-                    constraints.append(f"{expr} - {-cte} >= 0")
+                if cst > 0:
+                    constraints.append(f"{expr} + {cst} >= 0")
+                elif cst < 0:
+                    constraints.append(f"{expr} - {-cst} >= 0")
                 else:
                     constraints.append(f"{expr} >= 0")
 
@@ -257,10 +248,11 @@ def _parse_linear(expr, variables):
         variables (list): List of variable names, e.g.: [‘i’, ‘j’]
 
     Returns:
-        dict: Coefficients per variable + constant, e.g.: {‘i’:2, ‘j’:3, ‘cte’:-1}
+        dict: Coefficients per variable + constant, e.g.:
+            {‘i’:2, ‘j’:3, ‘cst’:-1}
     """
-    coeffs = {v: 0 for v in variables}
-    coeffs['cte'] = 0
+    coefficients = {v: 0 for v in variables}
+    coefficients['cst'] = 0
     expr = expr.replace(' ', '').replace('-', '+-')
     terms = [t for t in expr.split('+') if t != '']
     for term in terms:
@@ -274,15 +266,15 @@ def _parse_linear(expr, variables):
                 if c in ('', '+'):   c = 1
                 elif c == '-':       c = -1
                 else:                c = int(c)
-                coeffs[v] += c
+                coefficients[v] += c
                 matched = True
                 break
         if not matched:
             try:
-                coeffs['cte'] += int(term)
+                coefficients['cst'] += int(term)
             except ValueError:
                 raise ValueError(f"Misunderstood Term : '{term}' in '{expr}'")
-    return coeffs
+    return coefficients
 
 
 def _parse_lhs(lhs_str, variables):
@@ -294,7 +286,8 @@ def _parse_lhs(lhs_str, variables):
         variables (list): List of variable names
 
     Returns:
-        list: List of dictionaries containing coefficients, one per output expression
+        list: List of dictionaries containing coefficients, one per output
+            expression
     """
     lhs_str = lhs_str.strip()
     if lhs_str.startswith('(') and lhs_str.endswith(')'):
@@ -303,16 +296,20 @@ def _parse_lhs(lhs_str, variables):
     return [_parse_linear(e, variables) for e in exprs]
 
 
-def _parse_constraints(rhs_str, variables):
+# regex matching the available operators:
+OP_PATTERN = re.compile(r"(<=|>=|=|<|>)")
+
+def _parse_constraints(constraints, variables):
     """
     Parse the constraints of an LBL into lines in PolyLib format.
 
-    Supports: >=, <=, =, >, <, double inequalities (e.g., 0 <= i <= 10).
-    Each returned line has the form [type, coeff_v1, ..., coeff_vn, constant]
+    Supports: >=, <=, =, >, <, multiple constraints (e.g., 0 <= i < 10).
+    Each returned row has the form [type, coeff_v1, ..., coeff_vn, constant]
     where type=0 for equality and type=1 for inequality (>= 0).
 
     Args:
-        rhs_str (str): Right-hand side, e.g., “0 <= i <= 10, i = 2j”
+        constraints (str): comma separated list of constraints, e.g.,
+            “0 <= i <= 10, i = 2j”
         variables (list): List of variable names
 
     Returns:
@@ -320,111 +317,69 @@ def _parse_constraints(rhs_str, variables):
     """
     rows = []
 
-    # TODO: cleanup, a user should be allowed to write any expression
+    # A user is allowed to write any expression
     # including <>= separators, for example "0 <= i = j < N <= k".
-    # 1. Read first expression
-    # 2. Read separator
-    # while True
-    #   3. Read second expression
-    #   4. Build constraint and add it to rows
-    #   5. if read separator: first expr = second expr
-    #      else: break
-    constraints = [c.strip() for c in rhs_str.split(',')]
-    for c in constraints:
+    for c in constraints.split(','):
         if not c:
+            # ignore empty constraint
             continue
 
-        if re.search(r'(?<![<>])=(?!=)', c) and '<=' not in c and '>=' not in c:
-            parts = re.split(r'=', c)
-            lhs = _parse_linear(parts[0].strip(), variables)
-            rhs = _parse_linear(parts[1].strip(), variables)
-            row = [0]
-            for v in variables:
-                row.append(lhs[v] - rhs[v])
-            row.append(lhs['cte'] - rhs['cte'])
-            rows.append(row)
-        elif c.count('<=') == 2:
-            parts = re.split(r'<=', c)
-            lhs0 = _parse_linear(parts[0].strip(), variables)
-            mid  = _parse_linear(parts[1].strip(), variables)
-            rhs0 = _parse_linear(parts[2].strip(), variables)
-            row1 = [1] + [mid[v] - lhs0[v] for v in variables] + [mid['cte'] - lhs0['cte']]
-            row2 = [1] + [rhs0[v] - mid[v] for v in variables] + [rhs0['cte'] - mid['cte']]
-            rows.append(row1)
-            rows.append(row2)
-        elif c.count('>=') == 2:
-            parts = re.split(r'>=', c)
-            lhs0 = _parse_linear(parts[0].strip(), variables)
-            mid  = _parse_linear(parts[1].strip(), variables)
-            rhs0 = _parse_linear(parts[2].strip(), variables)
-            row1 = [1] + [lhs0[v] - mid[v] for v in variables] + [lhs0['cte'] - mid['cte']]
-            row2 = [1] + [mid[v] - rhs0[v] for v in variables] + [mid['cte'] - rhs0['cte']]
-            rows.append(row1)
-            rows.append(row2)
-        elif '<=' in c:
-            parts = re.split(r'<=', c)
-            lhs = _parse_linear(parts[0].strip(), variables)
-            rhs = _parse_linear(parts[1].strip(), variables)
-            row = [1] + [rhs[v] - lhs[v] for v in variables] + [rhs['cte'] - lhs['cte']]
-            rows.append(row)
-        elif '>=' in c:
-            parts = re.split(r'>=', c)
-            lhs = _parse_linear(parts[0].strip(), variables)
-            rhs = _parse_linear(parts[1].strip(), variables)
-            row = [1] + [lhs[v] - rhs[v] for v in variables] + [lhs['cte'] - rhs['cte']]
-            rows.append(row)
-        elif c.count('<') == 2 and '<=' not in c:
-            parts = re.split(r'<', c)
-            lhs0 = _parse_linear(parts[0].strip(), variables)
-            mid  = _parse_linear(parts[1].strip(), variables)
-            rhs0 = _parse_linear(parts[2].strip(), variables)
-            row1 = [1] + [mid[v] - lhs0[v] for v in variables] + [mid['cte'] - lhs0['cte'] - 1]
-            row2 = [1] + [rhs0[v] - mid[v] for v in variables] + [rhs0['cte'] - mid['cte'] - 1]
-            rows.append(row1)
-            rows.append(row2)
-        elif c.count('>') == 2 and '>=' not in c:
-            parts = re.split(r'>', c)
-            lhs0 = _parse_linear(parts[0].strip(), variables)
-            mid  = _parse_linear(parts[1].strip(), variables)
-            rhs0 = _parse_linear(parts[2].strip(), variables)
-            row1 = [1] + [lhs0[v] - mid[v] for v in variables] + [lhs0['cte'] - mid['cte'] - 1]
-            row2 = [1] + [mid[v] - rhs0[v] for v in variables] + [mid['cte'] - rhs0['cte'] - 1]
-            rows.append(row1)
-            rows.append(row2)
-        elif '<' in c and '<=' not in c:
-            parts = re.split(r'<', c)
-            lhs = _parse_linear(parts[0].strip(), variables)
-            rhs = _parse_linear(parts[1].strip(), variables)
-            row = [1] + [rhs[v] - lhs[v] for v in variables] + [rhs['cte'] - lhs['cte'] - 1]
-            rows.append(row)
-        elif '>' in c and '>=' not in c:
-            parts = re.split(r'>', c)
-            lhs = _parse_linear(parts[0].strip(), variables)
-            rhs = _parse_linear(parts[1].strip(), variables)
-            row = [1] + [lhs[v] - rhs[v] for v in variables] + [lhs['cte'] - rhs['cte'] - 1]
-            rows.append(row)
-        else:
-            raise ValueError(f"Misunderstood Constraint: '{c}'")
+        parts = [p.strip() for p in OP_PATTERN.split(c)]
+        # parts looks like: ['0', '<=', 'x', '<', '10']
+
+        # parts should have at least 3 terms and odd number of terms:
+        if len(parts) == 1 or len(parts) % 2 != 1:
+            raise ValueError("Invalid constraint: " + c)
+
+        # First term:
+        lhs = _parse_linear(parts[0], variables)
+        for i in range(1, len(parts), 2):
+            # operator and next term:
+            op = parts[i]
+            rhs = _parse_linear(parts[i+1], variables)
+
+            if "<" in op:
+                # "<="
+                row = [1] + [rhs[v] - lhs[v] for v in variables] + \
+                    [rhs['cst'] - lhs['cst']]
+                if op == '<':
+                    row[-1] -= 1
+                rows.append(row)
+            elif ">" in op:
+                # ">="
+                row = [1] + [lhs[v] - rhs[v] for v in variables] + \
+                    [lhs['cst'] - rhs['cst']]
+                if op == '>':
+                    row[-1] -= 1
+                rows.append(row)
+            elif op == "=":
+                row = [0] + [lhs[v] - rhs[v] for v in variables] + \
+                    [lhs['cst'] - rhs['cst']]
+                rows.append(row)
+
+            # then to handle the next operator, new lhs = current rhs
+            lhs = rhs
+
     return rows
 
 
-def _matrix_to_polylib_string(nb_rows, nb_cols, values):
+def _matrix_to_polylib_string(m):
     """
     Constructs a string in PolyLib format for Matrix_Read.
 
     Args:
-        nb_rows (int): Number of rows
-        nb_cols (int): Number of columns
-        values (list): Matrix values, row by row
+        # nb_rows (int): Number of rows
+        # nb_cols (int): Number of columns
+        m (list of list of integers): Matrix values, row by row
 
     Returns:
         str: String in PolyLib format, e.g., “2 3\n1 0 0\n0 1 0\n”
     """
-    s = f"{nb_rows} {nb_cols}\n"
-    idx = 0
-    for i in range(nb_rows):
-        s += " ".join(str(values[idx + j]) for j in range(nb_cols)) + "\n"
-        idx += nb_cols
+    if len(m) == 0:
+        return "0 2\n"
+    s = f"{len(m)} {len(m[0])}\n"
+    for row in m:
+        s += " ".join(str(x) for x in row) + "\n"
     return s
 
 def TransfoRead(s):
@@ -451,24 +406,17 @@ def TransfoRead(s):
 
     # Output expressions
     out_exprs = [e.strip() for e in rhs_str.split(',')]
-    nb_out = len(out_exprs)
 
-    # Matrix (nb_out+1) x (n+1)
-    nb_rows = nb_out + 1
-    nb_cols = n + 1
-
-    values = []
+    matrix = []
     for expr in out_exprs:
-        coeffs = _parse_linear(expr, variables)
-        for v in variables:
-            values.append(coeffs[v])
-        values.append(coeffs['cte'])
-    # uniform lign
-    for j in range(n):
-        values.append(0)
-    values.append(1)
+        coefficients = _parse_linear(expr, variables)
 
-    mat_str = _matrix_to_polylib_string(nb_rows, nb_cols, values)
+        row = [coefficients[v] for v in variables] + [coefficients['cst']]
+        matrix.append(row)
+    # homogeneous dimension
+    matrix.append([0] * n + [1])
+
+    mat_str = _matrix_to_polylib_string(matrix)
     return pl.matrix_read_from_string(mat_str) # type: ignore
 
 def TransfoRepr(mat):
@@ -490,9 +438,9 @@ def TransfoRepr(mat):
             if coef == 1:    terms.append(vname)
             elif coef == -1: terms.append(f"-{vname}")
             else:            terms.append(f"{coef}{vname}")
-        cte = mat[r, nb_vars]
-        if cte != 0:
-            terms.append(str(cte))
+        cst = mat[r, nb_vars]
+        if cst != 0:
+            terms.append(str(cst))
         out_exprs.append(_terms_to_str(terms) if terms else "0")
 
     rhs = ", ".join(out_exprs)
