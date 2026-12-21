@@ -124,7 +124,8 @@ class LBL:
 
     def __repr__(self):
         """
-        Returns a string representation of the LBL, e.g., {(3i) | i >= 0, i <= 5}
+        Returns a string representation of the LBL,
+        e.g., {(3i) | i >= 0, i <= 5}
         """
         if self._lbl is None:
             return "None"
@@ -134,6 +135,8 @@ class LBL:
     def _check_compat(self, other):
         if not isinstance(other, LBL):
             raise TypeError(f"expected an LBL, got <{type(other).__name__}>")
+        if self._lbl is None or other._lbl is None:
+            raise ValueError("cannot operate on an undefined LBL")
         if self._lbl.Lat.nbrows != other._lbl.Lat.nbrows:
             raise ValueError(
                 f"incompatible dimensions: {self._lbl.Lat.nbrows - 1} "
@@ -155,7 +158,8 @@ class LBL:
 
     def difference(self, other):
         """
-        Calculates the difference between this LBL and another one (self - other).
+        Calculates the difference between this LBL and another one
+        (self - other).
 
         Args:
           other (LBL): The other LBL (same dimension)
@@ -332,8 +336,8 @@ class LBL:
     def __iter__(self):
         """
         Lists all the integer points of the LBL.
-        Iterates through the integer points of the polyhedron and calculates their
-        image under the lattice.
+        Iterates through the integer points of the polyhedron and calculates
+        their image under the lattice.
         Throws a ValueError if the polyhedron is unbounded.
 
         Yields:
@@ -474,16 +478,17 @@ class Transfo:
         """
         Calculates the inverse of this transformation.
 
-        WARNING: this is an *integer* inverse transformation, it does not mean that
-        t.inverse() . t == Id, but it is a constant times the identity matrix!
+        WARNING: this is an *integer* inverse transformation, it does not mean
+        that t.inverse() . t == Id, but it is a constant times the identity
+        matrix!
         Example:
           t = Transfo("(i, j -> 3i+1, i+j)")
           print(t.inverse())      # prints out: (i, j -> i-1, -i+3j+1)
           print(t * t.inverse())  # prints out: (i, j -> 3i, 3j)
         The image of an LBL under t is equal to its preimage under t.inverse();
         but the opposite is NOT true! If pA = (preimage of A under t) and iA =
-        (image of A under t.inverse()), then the points of pA are a subset of the
-        points of iA divided by the homothety ratio (t * t.inverse()).
+        (image of A under t.inverse()), then the points of pA are a subset of
+        the points of iA divided by the homothety ratio (t * t.inverse()).
 
         Returns:
           Transfo: The inverse transformation
@@ -563,7 +568,7 @@ def _iter_single_lbl(lat, poly, seen):
         raise ValueError("unbounded; enumeration is impossible")
 
     # Use Polyhedron_Scan to get a scanning loop
-    ctx_mat = pl.matrix_read_from_string("0 2\n")
+    ctx_mat = pl.matrix_alloc(0, 2) # empty context
     ctx = pl.constraints2polyhedron(ctx_mat)
     scan = poly.scan(ctx)
 

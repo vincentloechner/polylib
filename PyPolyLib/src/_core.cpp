@@ -45,11 +45,21 @@ struct Poly_Matrix_View {
     Polyhedron *p;
     Value **value_ptr;
 };
+
+// C++ helpers: works for any Python int (arbitrary precision)
 py::object get_value_from_matrix(Value **mat_ptr, int i, int j) {
-    char *s = mpz_get_str(nullptr, 10, mat_ptr[i][j]);
-    PyObject *obj = PyLong_FromString(s, nullptr, 10);
+    // base 16 is faster than 10 ;)
+    char *s = mpz_get_str(nullptr, 16, mat_ptr[i][j]);
+    PyObject *obj = PyLong_FromString(s, nullptr, 16);
     free(s);
     return py::reinterpret_steal<py::object>(obj);
+}
+void set_mpz_from_pyobj(mpz_t target, py::handle val) {
+     std::string s = py::str(val);
+    if (mpz_set_str(target, s.c_str(), 10) != 0) {
+        throw py::value_error("Invalid integer value for GMP mpz_t: '" + s +
+            "'");
+    }
 }
 // // build buffer matrix and access it
 // py::array_t<py::object> make_buffer_matrix(int rows, int cols)
@@ -100,8 +110,7 @@ PYBIND11_MODULE(_core, m) {
             int i = idx[0].cast<int>();
             int j = idx[1].cast<int>();
 
-            std::string s = py::str(val);
-            mpz_set_str(self.p[i][j], s.c_str(), 10);
+            set_mpz_from_pyobj(self.p[i][j], val);
         }, py::arg("idx:tuple"), py::arg("value"))
         .def("print", [](Matrix &self) {
             Matrix_Print(stdout, " %s", &self);
@@ -109,6 +118,8 @@ PYBIND11_MODULE(_core, m) {
         // --- methods on Matrices ---
         // Inverse
         .def("inverse", [](Matrix *self) {
+            if (self->NbRows != self->NbColumns)
+                throw std::domain_error("Trying to invert a non-square matrix");
             // do a copy, Matrix_Inverse writes to its arg matrix
             Matrix *mat = Matrix_Copy(self);
             Matrix *result = Matrix_Alloc(mat->NbRows, mat->NbColumns);
@@ -140,6 +151,7 @@ PYBIND11_MODULE(_core, m) {
         return MatrixPtr(Matrix_Alloc(nbrows, nbcols));
     }, py::arg("nbrows"), py::arg("nbcols"));
 
+    // not used anymore, replaced by a clean read from an array.
     m.def("matrix_read_from_string", [](const std::string &s) {
         FILE *f = tmpfile();
         fputs(s.c_str(), f);
@@ -153,6 +165,26 @@ PYBIND11_MODULE(_core, m) {
         fclose(f);
         return MatrixPtr(mat);
     }, py::arg("string"));
+
+    m.def("matrix_read_from_array", [](py::object in_obj) {
+        // Converts Python list/tuple OR existing np.ndarray into a py::array
+        py::array in_matrix = py::array::ensure(in_obj);
+        if (!in_matrix || in_matrix.ndim() != 2) {
+            throw py::value_error("Matrix_read: Expected a 2D array or list of lists");
+        }
+
+        py::ssize_t rows = in_matrix.shape(0);
+        py::ssize_t cols = in_matrix.shape(1);
+
+        MatrixPtr mat(Matrix_Alloc(rows, cols));
+
+        for (py::ssize_t i = 0; i < rows; ++i) {
+            for (py::ssize_t j = 0; j < cols; ++j) {
+                set_mpz_from_pyobj(mat->p[i][j], in_matrix[py::make_tuple(i, j)]);
+            }
+        }
+        return mat;
+    }, py::arg("matrix"));
 
 
     // --------------------- Polyhedron ---------------------------

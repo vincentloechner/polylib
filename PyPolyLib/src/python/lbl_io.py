@@ -53,8 +53,9 @@ def LBLRead(s):
     # homogeneous dimension
     lat_matrix.append([0] * n + [1])
 
-    lat_str = _matrix_to_polylib_string(lat_matrix)
-    lat = pl.matrix_read_from_string(lat_str) # type: ignore
+    # lat_str = _matrix_to_polylib_string(lat_matrix)
+    # lat = pl.matrix_read_from_string(lat_str) # type: ignore
+    lat = pl.matrix_read_from_array(lat_matrix) # type: ignore
 
     # right hand side
     if rhs_str == "<empty>":
@@ -63,13 +64,11 @@ def LBLRead(s):
     # Constraints Matrix
     constraints = _parse_constraints(rhs_str, variables)
 
-    if not constraints:
-        cmat = pl.matrix_read_from_string(f"0 {n+2}\n")
-    else:
-        constraints_str = _matrix_to_polylib_string(constraints)
-        cmat = pl.matrix_read_from_string(constraints_str) # type: ignore
+    # constraints_str = _matrix_to_polylib_string(constraints)
+    # cons_mat = pl.matrix_read_from_string(constraints_str) # type: ignore
+    cons_mat = pl.matrix_read_from_array(constraints) # type: ignore
 
-    poly = pl.constraints2polyhedron(cmat) # type: ignore
+    poly = pl.constraints2polyhedron(cons_mat) # type: ignore
     return pl.LBLAlloc(lat, poly) # type: ignore
 
 
@@ -119,13 +118,13 @@ def _single_lbl_repr(lat, poly):
             coef = lat[r, c]
             if coef == 0:
                 continue
-            vname = var_names[c]
+            v_name = var_names[c]
             if coef == 1:
-                terms.append(vname)
+                terms.append(v_name)
             elif coef == -1:
-                terms.append(f"-{vname}")
+                terms.append(f"-{v_name}")
             else:
-                terms.append(f"{coef}{vname}")
+                terms.append(f"{coef}{v_name}")
         cst = lat[r, nb_vars]
         if cst != 0:
             terms.append(str(cst))
@@ -147,37 +146,38 @@ def _single_lbl_repr(lat, poly):
     # ── Right side: constraints ──
     if poly is None:
         # special string for empty LBLs: "{(_, _) | <empty>}" (2D example)
-        return 'LBL("{(' + ', '.join("_" for _ in range(nb_out)) + ') | <empty>}")'
+        return 'LBL("{(' + ', '.join("_" for _ in range(nb_out)) + \
+            ') | <empty>}")'
 
     nb_constraints = poly.nbconstraints
     dim = poly.dimension
-    cmat = poly.constraint
+    c_mat = poly.constraint
 
     # Names of the polyhedron's variables
     poly_vars = [chr(ord('i') + v) for v in range(dim)]
 
     constraints = []
     for r in range(nb_constraints):
-        eq_type = cmat[r, 0]  # 0 = equality, 1 = inequality
-        coefficients = [cmat[r, c+1] for c in range(dim)]
-        cst = cmat[r, dim+1]
+        eq_type = c_mat[r, 0]  # 0 = equality, 1 = inequality
+        coefficients = [c_mat[r, c+1] for c in range(dim)]
+        cst = c_mat[r, dim+1]
 
         if coefficients == [0]*dim and cst == 1:
             # positivity constraint, don't print.
             continue
 
-        # Construire l'expression : sum(coeff*var) + cst >= 0
+        # Construire l'expression : sum(coefficient*var) + cst >= 0
         terms = []
         for c, coef in enumerate(coefficients):
             if coef == 0:
                 continue
-            vname = poly_vars[c]
+            v_name = poly_vars[c]
             if coef == 1:
-                terms.append(vname)
+                terms.append(v_name)
             elif coef == -1:
-                terms.append(f"-{vname}")
+                terms.append(f"-{v_name}")
             else:
-                terms.append(f"{coef}{vname}")
+                terms.append(f"{coef}{v_name}")
 
         if eq_type == 0:
             # Equality : expr + cst = 0
@@ -189,18 +189,19 @@ def _single_lbl_repr(lat, poly):
         else:
             # Inequality: expr + cst >= 0
             # We want to write this in the form a <= var <= b if possible
-            non_zero = [(c, coefficients[c]) for c in range(dim) if coefficients[c] != 0]
+            non_zero = [(c, coefficients[c]) \
+                        for c in range(dim) if coefficients[c] != 0]
             if len(non_zero) == 1:
                 c, coef = non_zero[0]
-                vname = poly_vars[c]
+                v_name = poly_vars[c]
                 if coef > 0:
                     # coef*var + cst >= 0 -> var >= -cst/coef
                     bound = -cst // coef
-                    constraints.append(f"{vname} >= {bound}")
+                    constraints.append(f"{v_name} >= {bound}")
                 else:
                     # coef*var + cst >= 0 -> var <= cst/(-coef)
                     bound = cst // (-coef)
-                    constraints.append(f"{vname} <= {bound}")
+                    constraints.append(f"{v_name} <= {bound}")
             else:
                 expr = _terms_to_str(terms)
                 if cst > 0:
@@ -304,7 +305,7 @@ def _parse_constraints(constraints, variables):
     Parse the constraints of an LBL into lines in PolyLib format.
 
     Supports: >=, <=, =, >, <, multiple constraints (e.g., 0 <= i < 10).
-    Each returned row has the form [type, coeff_v1, ..., coeff_vn, constant]
+    Each returned row has the form [type, c_v1, ..., c_vn, constant]
     where type=0 for equality and type=1 for inequality (>= 0).
 
     Args:
@@ -315,7 +316,8 @@ def _parse_constraints(constraints, variables):
     Returns:
         list: List of lists of integers representing the PolyLib constraints
     """
-    rows = []
+    # at least one row: positivity constraint
+    rows = [[1] + [0 for _ in range(len(variables))] + [1]]
 
     # A user is allowed to write any expression
     # including <>= separators, for example "0 <= i = j < N <= k".
@@ -363,24 +365,25 @@ def _parse_constraints(constraints, variables):
     return rows
 
 
-def _matrix_to_polylib_string(m):
-    """
-    Constructs a string in PolyLib format for Matrix_Read.
+# # not used anymore, replaced by a clean read from an array.
+# def _matrix_to_polylib_string(m):
+#     """
+#     Constructs a string in PolyLib format for Matrix_Read.
 
-    Args:
-        # nb_rows (int): Number of rows
-        # nb_cols (int): Number of columns
-        m (list of list of integers): Matrix values, row by row
+#     Args:
+#         # nb_rows (int): Number of rows
+#         # nb_cols (int): Number of columns
+#         m (list of list of integers): Matrix values, row by row
 
-    Returns:
-        str: String in PolyLib format, e.g., “2 3\n1 0 0\n0 1 0\n”
-    """
-    if len(m) == 0:
-        return "0 2\n"
-    s = f"{len(m)} {len(m[0])}\n"
-    for row in m:
-        s += " ".join(str(x) for x in row) + "\n"
-    return s
+#     Returns:
+#         str: String in PolyLib format, e.g., “2 3\n1 0 0\n0 1 0\n”
+#     """
+#     if len(m) == 0:
+#         return "0 2\n"
+#     s = f"{len(m)} {len(m[0])}\n"
+#     for row in m:
+#         s += " ".join(str(x) for x in row) + "\n"
+#     return s
 
 def TransfoRead(s):
     """
@@ -416,8 +419,9 @@ def TransfoRead(s):
     # homogeneous dimension
     matrix.append([0] * n + [1])
 
-    mat_str = _matrix_to_polylib_string(matrix)
-    return pl.matrix_read_from_string(mat_str) # type: ignore
+    # mat_str = _matrix_to_polylib_string(matrix)
+    # return pl.matrix_read_from_string(mat_str) # type: ignore
+    return pl.matrix_read_from_array(matrix) # type: ignore
 
 def TransfoRepr(mat):
 
@@ -434,10 +438,10 @@ def TransfoRepr(mat):
             coef = mat[r, c]
             if coef == 0:
                 continue
-            vname = var_names[c]
-            if coef == 1:    terms.append(vname)
-            elif coef == -1: terms.append(f"-{vname}")
-            else:            terms.append(f"{coef}{vname}")
+            v_name = var_names[c]
+            if coef == 1:    terms.append(v_name)
+            elif coef == -1: terms.append(f"-{v_name}")
+            else:            terms.append(f"{coef}{v_name}")
         cst = mat[r, nb_vars]
         if cst != 0:
             terms.append(str(cst))

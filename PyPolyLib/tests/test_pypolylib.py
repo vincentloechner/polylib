@@ -19,8 +19,18 @@ def main():
   print("LBL i/o                ", end="", flush=True)
   a = LBL("{(2i, 2i+j) | 1 <= i < 6, 0 < j <= i}")
   b = LBL("{(i,j) | j < 5}")
-  assert str(a) == 'LBL("{(2i, j) | i <= 5, -2i+j - 1 >= 0, 3i-j >= 0}")'
+  assert str(a) == 'LBL("{(2i, j) | 3i-j >= 0, i <= 5, -2i+j - 1 >= 0}")'
   assert str(b) == 'LBL("{(i, j) | j <= 4}")'
+
+  # bignum
+  big = LBL("{(i,j) | j < 50000000000000000000000000}")
+  assert str(big) == 'LBL("{(i, j) | j <= 49999999999999999999999999}")'
+
+  # negative bignum
+  big1 = LBL("{(i, j) | -50000000000000000000000000 <= i, " + \
+      "i <= -49999999999999999999999998}")
+  assert str(big1) == 'LBL("{(i, j) | i <= -49999999999999999999999998, ' + \
+      'i >= -50000000000000000000000000}")'
 
   # a is part of the universe, and empty is part of a:
   assert a in univ
@@ -32,21 +42,22 @@ def main():
   print("Operations on LBLs     ", end="", flush=True)
   # union
   u = a + b
-  assert str(u) == """LBL("{(2i, j) | i <= 5, -2i+j - 1 >= 0, 3i-j >= 0}") + \\
+  assert str(u) == """LBL("{(2i, j) | 3i-j >= 0, i <= 5, -2i+j - 1 >= 0}") + \\
 LBL("{(i, j) | j <= 4}")"""
   assert u == b.union(a) == a.union(b)
 
   # difference
   d = a - b
-  assert str(d) == 'LBL("{(2i, j) | i <= 5, -2i+j - 1 >= 0, 3i-j >= 0, j >= 5}")'
+  assert str(d) == \
+    'LBL("{(2i, j) | 3i-j >= 0, i <= 5, -2i+j - 1 >= 0, j >= 5}")'
   assert d == a.difference(b)
 
   # intersection
   i = a * b
-  assert str(i) == 'LBL("{(2i, j) | -2i+j - 1 >= 0, 3i-j >= 0, j <= 4}")'
+  assert str(i) == 'LBL("{(2i, j) | 3i-j >= 0, -2i+j - 1 >= 0, j <= 4}")'
   assert i == a.intersection(b)
 
-  # diff * inter = {0}; diff + inter = a
+  # diff * inter = {}; diff + inter = a
   assert d * i == empty
   assert d + i == a
 
@@ -59,11 +70,24 @@ LBL("{(i, j) | j <= 4}")"""
   # another difference test, checking that the result is simple
   a1 = LBL("{(2i, 2i+j) | 1 <= i <= 5, 1 <= j <= i}")
   b1 = LBL("{(i,j) | 0 <= i <= 6, 0 <= j <= 8}")
-  assert str(a1-b1) == 'LBL("{(2i, j) | i <= 5, -2i+j - 1 >= 0, 3i-j >= 0, j >= 9}")'
+  assert str(a1-b1) == \
+    'LBL("{(2i, j) | 3i-j >= 0, i <= 5, -2i+j - 1 >= 0, j >= 9}")'
+
+  # single point LBL with negative coordinates
+  pt = LBL("{(i, j) | i = -3, j = 7}")
+  assert pt - pt == empty
 
   print("OK")
   """--------------------- Iterate over LBLs ---------------------"""
   print("Iterate over LBLs      ", end="", flush=True)
+  assert len(pt) == 1     # single point LBL
+  assert bool(pt) is True
+  assert (-3, 7) in pt
+  assert list(pt) == [(-3, 7)]
+
+  l = u.sLBL_list()       # python list of LBLs (u == a + b)
+  assert l[0] == a and l[1] == b
+
   assert (a)              # LBL to boolean
   assert not empty
   sA = set(a)             # build the (python-)set of points in a
@@ -72,6 +96,8 @@ LBL("{(i, j) | j <= 4}")"""
   for z in a:
     assert z in sA        # python set inclusion test
     assert z in a         # LBL contains point test
+  for z in sA:
+    assert z in a         # all points are there
 
   print("OK")
   """--------------------- Transformations ---------------------"""
@@ -91,6 +117,12 @@ LBL("{(i, j) | j <= 4}")"""
   assert str(t_inv) == 'Transfo("i, j -> i-1, -i+3j+1")'
   assert t(a) == t_inv.preimage(a)
 
+  a_copy = LBL(a)
+  assert a == a_copy
+  a_copy._lbl = b._lbl
+  assert a != a_copy
+
+
   print("OK")
   """--------------------- Value Errors over LBLs ---------------------"""
   print("Value errors over LBLs ", end="", flush=True)
@@ -104,6 +136,10 @@ LBL("{(i, j) | j <= 4}")"""
 
   # enumerate unbounded LBL
   try: list(b); assert False
+  except ValueError: pass
+
+  # non invertible transformation
+  try: Transfo("i, j -> i").inverse(); assert False
   except ValueError: pass
 
   """--------------------- Parsing errors ---------------------"""
@@ -137,7 +173,7 @@ LBL("{(i, j) | j <= 4}")"""
   # contains point test, not an iterable/string:
   try:   x = 1 in a; assert False
   except TypeError: pass
-  try:   x = "1" in a; assert False
+  try:   x = "1" in a; assert False; print(x)
   except TypeError: pass
 
   print("OK")
