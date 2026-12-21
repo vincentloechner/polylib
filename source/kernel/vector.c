@@ -795,6 +795,7 @@ typedef struct {
 #include <assert.h>
 #include <pthread.h>
 
+static pthread_once_t once_cache_init = PTHREAD_ONCE_INIT;
 static pthread_once_t once_cache = PTHREAD_ONCE_INIT;
 static pthread_key_t cache_key;
 /* cache_size is stored in the last+1 cache position */
@@ -937,7 +938,7 @@ void free_value_cache() {
   #ifdef THREAD_SAFE_POLYLIB
   // remove the key and free the cache holder array
   pthread_key_delete(cache_key);
-  once_cache = PTHREAD_ONCE_INIT;
+  once_cache = once_cache_init;
   free(cache);
 #endif // THREAD_SAFE_POLYLIB
 }

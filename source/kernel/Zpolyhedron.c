@@ -583,13 +583,18 @@ LBL *LBLImage(LBL *A, Matrix *Func)
 {
   LBL *Result = NULL;
 
+  if ((Func->NbColumns != A->Lat->NbRows)) {
+    errormsg1("LBLImage", "dimincomp", "Incompatible dimensions");
+    return NULL;
+  }
+
   for (LBL *temp = A; temp; temp = temp->next) {
     LBL *Im;
     Im = sLBLImage(temp, Func);
     Result = LBLConcatenate(Im, Result);
   }
   if (Result == NULL)
-    return EmptyLBL(A->Lat->NbRows - 1);
+    return EmptyLBL(Func->NbRows - 1);
 
   CanonicalLBL(Result);
 
@@ -604,6 +609,11 @@ LBL *LBLImage(LBL *A, Matrix *Func)
 LBL *LBLPreimage(LBL *A, Matrix *Func) {
 
   LBL *Result = NULL;
+
+  if ((Func->NbRows != A->Lat->NbRows)) {
+    errormsg1("LBLPreimage", "dimincomp", "incompatible dimensions");
+    return NULL;
+  }
 
   for (LBL *temp = A; temp; temp = temp->next) {
     LBL *B;

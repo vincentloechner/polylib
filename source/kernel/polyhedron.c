@@ -4454,7 +4454,7 @@ Polyhedron *DomainAddConstraints(Polyhedron *Pol, Matrix *Mat,
 
   if (!Pol)
     return (Polyhedron *)0;
-  if (!Mat)
+  if (!Mat || Mat->NbRows == 0)
     return Domain_Copy(Pol);
   if (Pol->Dimension != Mat->NbColumns - 2) {
     errormsg1("DomainAddConstraints", "diffdim",
