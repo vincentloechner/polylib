@@ -60,10 +60,10 @@ except ImportError:
     HAS_PYVISTAQT = False
 
 
-
 # this constant is used to artificially bound an unbounded lbl being plotted,
-# it is the ray/line multiplier to extend the bounding box from the vertices.
-RAY_MULT = 6
+# it is the default ray/line multiplier to extend the bounding box from the
+# vertices.
+RAY_MULTIPLIER = 6
 
 
 # this class is used to store a single LBL to be plotted.
@@ -122,7 +122,7 @@ _lbl_plot_window: list["MyWindow | None"] = [None]
 def lbl_plot(
         lbl, *args,
         show_points=True, subplot=False, show_grid="custom", color=None,
-        bg=False, opacity=1, zoom_multiplier=6, **kwargs
+        bg=False, opacity=1, zoom_multiplier=RAY_MULTIPLIER, **kwargs
     ):
     """
     Plots the LBL using the pyvista plotting library
@@ -135,14 +135,14 @@ def lbl_plot(
         (default: False)
     - show_grid (string): 'custom', 'full box', 'pyvista' or None
         can be extended in future versions (default: 'custom')
-    - color (string): color used to plot this object (default: random for each
-        single LBL of the union)
+    - color (string): color used to plot this object (default: random for
+        each single LBL of the union)
     - bg (boolean): background task, non blocking (default: False)
     - opacity (float): this window opacity (default: 1.0)
-    - title (string): window title (needs to be set by the first call if there
-        are subplots)
-    - zoom_multiplier: default multiplier applied to rays/lines to extend the
-        base vertices along all infinite directions (default: 6)
+    - title (string): window title (needs to be set by the first call if
+        there are subplots)
+    - zoom_multiplier: multiplier applied to rays/lines to extend the base
+        vertices along all infinite directions (default: 6)
     """
     global _lbl_plot_window
 
@@ -396,22 +396,22 @@ def _show_grid(plotter, color="red", full_bbox=False):
 
     # scale *10 if too many points
     LARGE = 50
-    xscale = yscale = zscale = 1
-    while (xmax-xmin)/xscale > LARGE: xscale *= 10
-    while (ymax-ymin)/yscale > LARGE: yscale *= 10
+    x_scale = y_scale = z_scale = 1
+    while (xmax-xmin)/x_scale > LARGE: x_scale *= 10
+    while (ymax-ymin)/y_scale > LARGE: y_scale *= 10
     if _3D:
-        while (zmax-zmin)/zscale > LARGE: zscale *= 10
+        while (zmax-zmin)/z_scale > LARGE: z_scale *= 10
 
     if not full_bbox:
         # grid at origin in x/y/z planes:
-        for x in range(int(xmin), int(xmax) + 1, xscale):
+        for x in range(int(xmin), int(xmax) + 1, x_scale):
             # in plane z = origin[2]
             _line((x, ymin, origin[2]), (x, ymax, origin[2]))
             if _3D:
                 # in plane y = origin[1]
                 _line((x, origin[1], zmin), (x, origin[1], zmax))
 
-        for y in range(int(ymin), int(ymax) + 1, yscale):
+        for y in range(int(ymin), int(ymax) + 1, y_scale):
             # in plane z = origin[2]
             _line((xmin, y, origin[2]), (xmax, y, origin[2]))
             if _3D:
@@ -419,7 +419,7 @@ def _show_grid(plotter, color="red", full_bbox=False):
                 _line((origin[0], y, zmin),(origin[0], y, zmax))
 
         if _3D:
-            for z in range(int(zmin), int(zmax) + 1, zscale):
+            for z in range(int(zmin), int(zmax) + 1, z_scale):
                 # in plane x = origin[0]
                 _line((origin[0], ymin, z), (origin[0], ymax, z))
                 # in plane y = origin[1]
@@ -427,7 +427,7 @@ def _show_grid(plotter, color="red", full_bbox=False):
 
     else: # if full_bbox:
         # grid at min/max in x/y/z planes:
-        for x in range(int(xmin), int(xmax) + 1, xscale):
+        for x in range(int(xmin), int(xmax) + 1, x_scale):
             # in plane z = origin[2]->zmin and zmax
             _line((x, ymin, zmin), (x, ymax, zmin))
             _line((x, ymin, zmax), (x, ymax, zmax))
@@ -436,7 +436,7 @@ def _show_grid(plotter, color="red", full_bbox=False):
                 _line((x, ymin, zmin), (x, ymin, zmax))
                 _line((x, ymax, zmin), (x, ymax, zmax))
 
-        for y in range(int(ymin), int(ymax) + 1, yscale):
+        for y in range(int(ymin), int(ymax) + 1, y_scale):
             # in plane z = origin[2]->zmin and zmax
             _line((xmin, y, zmin), (xmax, y, zmin))
             _line((xmin, y, zmax), (xmax, y, zmax))
@@ -446,7 +446,7 @@ def _show_grid(plotter, color="red", full_bbox=False):
                 _line((xmax, y, zmin),(xmax, y, zmax))
 
         if _3D:
-            for z in range(int(zmin), int(zmax) + 1, zscale):
+            for z in range(int(zmin), int(zmax) + 1, z_scale):
                 # in plane x = origin[0]->
                 _line((xmin, ymin, z), (xmin, ymax, z))
                 _line((xmax, ymin, z), (xmax, ymax, z))
@@ -459,7 +459,7 @@ def _bounding_box_lbl(lbl_views, zoom_multiplier):
     """Compute a bounding box of a list of lbl_views.
 
     Get *all* vertices, rays, and lines of all polyhedra, then compute a box of
-    vertices + RAY_MULT*rays +- RAY_MULT*lines.
+    vertices + zoom_multiplier * rays +- zoom_multiplier * lines.
 
     Return a PolyLib matrix of constraints of the bounding box.
     """
@@ -505,7 +505,7 @@ def _bounding_box_lbl(lbl_views, zoom_multiplier):
 
 
 def _pyvista_plot_poly(view, poly, poly_large_hull, plotter, pad_ratio=0.25):
-    """Transform a PolyLib 3D Polyhedron into a PyVista polyhedron.
+    """Plot a PolyLib 3D Polyhedron in PyVista's plotter.
 
     poly is the bounded polyhedron (with bounding box constraints added)
     view is the _LBL_view object containing the original unbounded polyhedron
@@ -558,65 +558,6 @@ def _pyvista_plot_poly(view, poly, poly_large_hull, plotter, pad_ratio=0.25):
                         line_width=7,
                         show_edges=True,
                         opacity=.35, color=view.color)
-
-
-
-# def _poly2pyvista_old(poly, view):
-#     """Transform a PolyLib 3D Polyhedron into a PyVista polyhedron.
-
-#     poly is the bounded polyhedron (with bounding box constraints added)
-#     view is the _LBL_view object containing the original unbounded polyhedron
-#         and its vertices/rays/lines
-#     """
-#     poly_unbounded = view.poly_convex_hull
-#     vrl = view.vrl
-
-#     # vertices (of the bounded poly): as the list of tuples of FP coordinates
-#     vertices, _, _ = _get_vertices(poly)
-#     if vertices.size == 0:
-#         return None
-
-#     # build faces: as the flat list of faces
-#     # [num_vertices, vertex0, vertex1..., num_vertices2, vertex2, vertex3...]
-#     faces = build_poly_faces(vertices, poly, view.poly_convex_hull)
-
-
-#     if faces:
-#         # # It's not so nice (not visible enough...):
-#         # # add lines around vertices: in the directions of + ray and +- line.
-#         # infinite_directions = []
-#         # for v in vertices:
-#         #     for r in vrl[1]:
-#         #         # rays
-#         #         infinite_directions.append(
-#         #             pv.Line((v[0], v[1], v[2]),
-#         #                     (v[0]+r[0], v[1]+r[1], v[2]+r[2]))
-#         #         )
-#         #     for l in vrl[2]:
-#         #         # lines
-#         #         infinite_directions.append(
-#         #             pv.Line((v[0], v[1], v[2]),
-#         #                     (v[0]+l[0], v[1]+l[1], v[2]+l[2]))
-#         #         )
-#         #         infinite_directions.append(
-#         #             pv.Line((v[0], v[1], v[2]),
-#         #                     (v[0]-l[0], v[1]-l[1], v[2]-l[2]))
-#         #         )
-
-#         # try using pyvista's clip box:
-#         # if vrl[1].size > 0 or vrl[2].size > 0:
-#         #     # unbounded polyhedron, clip it to a box:
-#         #     bbox = view._bbox + np.array([[1, 1, 1], [-1, -1, -1]], dtype=float)
-#         #     hbbox = view._bbox_hard
-#         #     # build a box from the constraints
-#         #     box = pv.Box(bounds=(
-#         #             min(bbox[0, 0], hbbox[0, 0]), max(bbox[1, 0], hbbox[1, 0]),
-#         #             min(bbox[0, 1], hbbox[0, 1]), max(bbox[1, 1], hbbox[1, 1]),
-#         #             min(bbox[0, 2], hbbox[0, 2]), max(bbox[1, 2], hbbox[1, 2])
-#         #         ))
-#         #     return pv.PolyData(vertices, faces).clip_box(box.bounds, invert=False)
-
-#         return pv.PolyData(vertices, faces)
 
 
 def build_poly_faces(vertices, bounded_poly, unbounded_poly):
@@ -740,7 +681,7 @@ def _lat3D(node_lat):
         # extend node_lat to be a 3D projection!
         # - if larger than 3D: project out extra dimensions
         # - if smaller than 3D: set z=0 (and y=0 if 1D)
-        lat = pl.matrix_alloc(4, node_lat.nbcolumns)
+        lat = pl.matrix_alloc(4, node_lat.nbcolumns) # type: ignore
         for i in range(min(3, node_lat.nbrows - 1)):
             for j in range(node_lat.nbcolumns):
                 lat[i, j] = node_lat[i, j]

@@ -294,7 +294,7 @@ class LBL:
 
         Optional arguments:
         - show_points (boolean): draw points that are part of the LBL
-            (default: True)
+        (default: True)
         - subplot (boolean): set this to True if you want to plot another LBL
             in the same window -it will be rendered later in that case
             (default: False)
@@ -306,8 +306,8 @@ class LBL:
         - opacity (float): this window opacity (default: 1.0)
         - title (string): window title (needs to be set by the first call if
             there are subplots)
-        - zoom_multiplier: default multiplier applied to rays/lines to extend
-            the base vertices along all infinite directions (default: 6)
+        - zoom_multiplier: multiplier applied to rays/lines to extend the base
+            vertices along all infinite directions (default: 6)
         """
         lbl_plot(self, *args, **kwargs)
 
