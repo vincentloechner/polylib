@@ -1,6 +1,6 @@
 """
-test_ZDiff.py — Verify ((a-b) * (a∩b) == empty) and ((a-b) + (a∩b) == a)
-for several couples of LBLs (a, b)
+test_ZDiff.py — Verify ((a - b) * (a ∩ b) == empty) and
+((a - b) + (a ∩ b) == a) for several couples of LBLs (a, b)
 
 Usage:
     python3 test_ZDiff.py
@@ -8,7 +8,7 @@ Usage:
 from pypolylib import LBL
 
 
-# Check if (a-b) + (a∩b) == a
+# Check if (a - b) + (a ∩ b) == a
 def test_func(a, b):
   inter = a * b
   diff  = a - b
@@ -18,6 +18,8 @@ def test_func(a, b):
   assert u in a
   assert a in u
 
+  # and reverse, just one test:
+  assert (a - b) + (b - a) + (a * b) == a + b
 
 # list of (name:str, a:lbl, b:lbl)
 tests = [
@@ -71,6 +73,10 @@ tests = [
   # is included in the last one from the union:
   # {(2i, 10j, 52i+54j+66k) | i >= -50, i <= 50, j >= -25, j <= 25, k >= -50, k <= 50}
   # this could be simplified! (or not built at all, possible?)
+  #
+  # but it is pretty complicated:
+  # should extend LBL_simple_inclusion_check to check for included lattices
+  # and call that from CanonicalLBL, then call canonical from LBL_Difference.
 
   # simpler example in 2D (inclusion test of the first on the last of the difference):
   ("ZDiff11e_2D",
@@ -96,9 +102,66 @@ tests = [
     LBL("{(i, 5, k) | 0 <= i <= 20,  0 <= k <= 100}"),
     LBL("{(2i, 5i+5, 13i+33k+27) | 0 <= i <= 10, -1 <= k <= 5}")),
 
+  ###### more tests:
+  # Union minus single, and single minus union (punching multiple holes)
+  ("union_holes",
+    LBL("{(i, j) | 0 <= i <= 10, 0 <= j <= 10}"),
+    LBL("{(i, j) | 2 <= i <= 3, 2 <= j <= 3}") +
+    LBL("{(i, j) | 7 <= i <= 8, 7 <= j <= 8}")),
+
+  ("union_minus_union",
+    LBL("{(2i, j) | 0 <= i <= 5, 0 <= j <= 10}") +
+    LBL("{(2i+1, j) | 0 <= i <= 5, 0 <= j <= 10}"),
+    LBL("{(i, 2j) | 0 <= i <= 10, 0 <= j <= 5}") +
+    LBL("{(i, j) | 3 <= i <= 7, 3 <= j <= 7}")),
+
+  # Complete containment: sparser lattice inside dense box -> must return <empty>
+  ("contained_lattice",
+    LBL("{(3i+1, 4j+2) | 0 <= i <= 5, 0 <= j <= 5}"),
+    LBL("{(i, j) | 0 <= i <= 20, 0 <= j <= 25}")),
+
+  # Self-difference and empty operands
+  ("self",
+    LBL("{(2i, 2i+j) | 1 <= i <= 5, 1 <= j <= i}"),
+    LBL("{(2i, 2i+j) | 1 <= i <= 5, 1 <= j <= i}")),
+
+  ("empty_operands",
+    LBL("{(i, j) | 1 <= i <= 5, 1 <= j <= 5}"),
+    LBL("{(i, j) | 1 < 0}")),
+
+  # Unbounded quadrant minus bounded corner (leaves L-shaped union of unbounded cones)
+  ("unbounded_corner",
+    LBL("{(i, j) | i >= 0, j >= 0}"),
+    LBL("{(i, j) | 0 <= i <= 5, 0 <= j <= 5}")),
+
+  # Half-space minus stripe (splits one unbounded domain into two disconnected half-spaces)
+  ("unbounded_split",
+    LBL("{(2i, j) | i >= 0}"),
+    LBL("{(i, j) | 4 <= i <= 10}")),
+
+  # Bounded box minus unbounded half-space
+  ("bounded-unbounded",
+    LBL("{(i, j) | -10 <= i <= 10, -10 <= j <= 10}"),
+    LBL("{(i, j) | i + j >= 5}")),
+
+  # 2D grid minus diagonal line i == j (splits into i > j and i < j)
+  ("diagonal_cut",
+    LBL("{(i, j) | 0 <= i <= 6, 0 <= j <= 6}"),
+    LBL("{(i, i) | -10 <= i <= 10}")),
+
+  # 1D line in 3D minus a skewed 2D plane intersecting it at a single lattice point
+  ("1d_minus_2d_plane",
+    LBL("{(i, 2i, 3i) | -10 <= i <= 10}"),
+    LBL("{(i, j, i+j) | -20 <= i <= 20, -20 <= j <= 20}")),
+
+  ("bignum_lattice",
+      LBL("{(1000000000000i, j) | 0 <= i <= 5, 0 <= j <= 5}"),
+      LBL("{(2000000000000i, j) | 0 <= i <= 5, 0 <= j <= 5}")),
+
 ]
 
 
 from do_tests import do_tests
+
 do_tests(tests, test_func)
 

@@ -20,11 +20,17 @@ def test_func(a, b):
     print(f"\ndiff = {diff}\nu = {u}\n ul = {ul}")
     print(f"Number of LBLs in disjoint union: {len(ul)}")
 
-  assert (diff == u)
+  assert diff == u
+
+  # 1. No spurious empty disjuncts when diff is non-empty
+  if diff:
+    assert all(part for part in ul), f"Spurious empty disjunct in {ul}"
+
+  # 2. Pairwise disjointness & inclusion in diff
   for i in range(len(ul)):
-    assert (ul[i] in diff)
+    assert ul[i] in diff
     for j in range(i):
-      if (ul[i] * ul[j]):
+      if ul[i] * ul[j]:
         raise Exception(f"lbl[{i}] {ul[i]} intersects lbl[{j}] {ul[j]}")
 
 
@@ -79,5 +85,6 @@ tests = [
 
 
 from do_tests import do_tests
+
 do_tests(tests, test_func)
 
