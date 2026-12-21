@@ -167,8 +167,15 @@ PYBIND11_MODULE(_core, m) {
     }, py::arg("string"));
 
     m.def("matrix_read_from_array", [](py::object in_obj) {
-        // Converts Python list/tuple OR existing np.ndarray into a py::array
-        py::array in_matrix = py::array::ensure(in_obj);
+
+        // If it's not already an ndarray, convert with dtype=object so big ints never become float64!
+        py::array in_matrix;
+        if (py::isinstance<py::array>(in_obj)) {
+            in_matrix = py::reinterpret_borrow<py::array>(in_obj);
+        } else {
+            in_matrix = py::module_::import("numpy").attr("asarray")(in_obj, py::arg("dtype") = py::dtype("object"));
+        }
+
         if (!in_matrix || in_matrix.ndim() != 2) {
             throw py::value_error("Matrix_read: Expected a 2D array or list of lists");
         }

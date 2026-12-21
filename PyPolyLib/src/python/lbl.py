@@ -423,6 +423,8 @@ class Transfo:
         """
         if s is not None:
             self._mat = io.TransfoRead(s)
+            self.in_dim = self._mat.nbcolumns - 1
+            self.out_dim = self._mat.nbrows - 1
 
     def __repr__(self):
         """
