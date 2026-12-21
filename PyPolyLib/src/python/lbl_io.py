@@ -293,7 +293,9 @@ def _parse_lhs(lhs_str, variables):
     lhs_str = lhs_str.strip()
     if lhs_str.startswith('(') and lhs_str.endswith(')'):
         lhs_str = lhs_str[1:-1]
-    exprs = [e.strip() for e in lhs_str.split(',')]
+    lhs_str = lhs_str.strip()
+    exprs = [e.strip() for e in lhs_str.split(',')] if lhs_str else []
+
     return [_parse_linear(e, variables) for e in exprs]
 
 
@@ -401,14 +403,14 @@ def TransfoRead(s):
     if '->' not in s:
         raise ValueError("'->' is missing from the transformation")
 
-    lhs_str, rhs_str = s.split('->', 1)
+    lhs_str, rhs_str = map(str.strip, s.split('->', 1))
 
     # Input variables : i, j, k, ...
-    variables = [v.strip() for v in lhs_str.split(',')]
+    variables = [v.strip() for v in lhs_str.split(',')] if lhs_str else []
     n = len(variables)
 
     # Output expressions
-    out_exprs = [e.strip() for e in rhs_str.split(',')]
+    out_exprs = [e.strip() for e in rhs_str.split(',')] if rhs_str else []
 
     matrix = []
     for expr in out_exprs:

@@ -107,21 +107,38 @@ LBL("{(i, j) | j <= 4}")"""
   im_a = a.image(t)                       # im_a = image of a under t
   pre = im_a.preimage(t)                  # preimage of im_a under f
   assert pre == a
+  assert str(im_a) == 'LBL("{(6i+1, j) | 5i-j >= 0, i <= 5, -4i+j - 1 >= 0}")'
 
-  # composition
+  # composition of transformations
   t2 = Transfo("i, j -> j, i")
   assert str(t2 * t) == 'Transfo("i, j -> i+j, 3i+1")'
 
   # invert
   t_inv = t.inverse()
   assert str(t_inv) == 'Transfo("i, j -> i-1, -i+3j+1")'
-  assert t(a) == t_inv.preimage(a)
+  assert im_a == t_inv.preimage(a) == a.preimage(t_inv)
 
+  # safe copy
   a_copy = LBL(a)
   assert a == a_copy
   a_copy._lbl = b._lbl
   assert a != a_copy
 
+  # corner case: 0D image/preimage
+  t_from_0d = Transfo(" -> 2, 3")
+  t_to_0d = Transfo("i, j ->")
+  assert str(t_from_0d(LBL("|1>0"))) == 'LBL("{(2, 3) | }")'
+  assert str(t_from_0d(LBL("|1>2"))) == 'LBL("{(_, _) | <empty>}")'
+
+  assert str(t_to_0d(LBL("{(2i, 2i+j) | 1 <= i < 6, 0 < j <= i}"))) == 'LBL("{() | }")'
+  assert str(t_to_0d(LBL("{(2i, 2i+j) | 1 <= i < 6, 0 < j <= i, 1<0}"))) == 'LBL("{() | <empty>}")'
+
+  assert str(LBL("{(2, 3) | }").preimage(t_from_0d)) == 'LBL("{() | }")'
+  assert str(LBL("{(0, 0) | }").preimage(t_from_0d)) == 'LBL("{() | <empty>}")'
+  assert str(LBL("{(_, _) | <empty>}").preimage(t_from_0d)) == 'LBL("{() | <empty>}")'
+
+  assert str(LBL("{() | }").preimage(t_to_0d)) == 'LBL("{(i, j) | }")'
+  assert str(LBL("{() | <empty>}").preimage(t_to_0d)) == 'LBL("{(_, _) | <empty>}")'
 
   print("OK")
   """--------------------- Value Errors over LBLs ---------------------"""
