@@ -80,6 +80,57 @@ tests = [
   #   LBL("{(i, 5, k) | 0 <= i <= 20,  0 <= k <= 100}"),
   #   LBL("{(2i, 5i+5, 13i+33k+27) | 0 <= i <= 10, -1 <= k <= 5}")),
 
+  ### More tests
+  # 1. Overlapping union minus empty -> forces disjoint() to split actual overlaps!
+  ("ZDisj_overlapping_union",
+    LBL("{(i, j) | 0 <= i <= 10, 0 <= j <= 10}") +
+    LBL("{(i, j) | 5 <= i <= 15, 5 <= j <= 15}") +
+    LBL("{(i, j) | 3 <= i <= 12, 0 <= j <= 20}"),
+    LBL("{(i, j) | 1 < 0}")),
+
+  # 2. One disjunct completely contained inside another (absorption test)
+  ("ZDisj_nested_absorption",
+    LBL("{(i, j) | 0 <= i <= 20, 0 <= j <= 20}") +
+    LBL("{(2i, 2j) | 2 <= i <= 6, 2 <= j <= 6}"),
+    LBL("{(i, j) | 1 < 0}")),
+
+  # 3. Identical disjuncts repeated (A + A) -> must collapse to single disjunct
+  ("ZDisj_duplicate_disjuncts",
+    LBL("{(2i, 3j) | 0 <= i <= 10, 0 <= j <= 10}") +
+    LBL("{(2i, 3j) | 0 <= i <= 10, 0 <= j <= 10}"),
+    LBL("{(i, j) | 1 < 0}")),
+
+  # Overlapping grids: (2i, j) ∪ (3i, j) overlap along (6i, j)
+  ("ZDisj_interleaved_lattices",
+    LBL("{(2i, j) | 0 <= i <= 15, 0 <= j <= 10}") +
+    LBL("{(3i, j) | 0 <= i <= 10, 0 <= j <= 10}"),
+    LBL("{(i, j) | 1 < 0}")),
+
+  # Complementary parity grids (already disjoint, should stay 2 clean pieces)
+  ("ZDisj_complementary_parity",
+    LBL("{(2i, j) | 0 <= i <= 10, 0 <= j <= 10}") +
+    LBL("{(2i+1, j) | 0 <= i <= 10, 0 <= j <= 10}"),
+    LBL("{(i, j) | 1 < 0}")),
+
+  # Unbounded quadrant minus inner box -> L-shaped unbounded union
+  ("ZDisj_unbounded_L",
+    LBL("{(i, j) | i >= 0, j >= 0}"),
+    LBL("{(i, j) | 0 <= i <= 5, 0 <= j <= 5}")),
+
+  # Two overlapping unbounded half-spaces
+  ("ZDisj_unbounded_halfspaces",
+    LBL("{(i, j) | i >= 0}") + LBL("{(i, j) | j >= 0}"),
+    LBL("{(i, j) | 1 < 0}")),
+
+  # Empty result (a - a)
+  ("ZDisj_empty_result",
+    LBL("{(2i, j) | 0 <= i <= 10, 0 <= j <= 10}"),
+    LBL("{(2i, j) | 0 <= i <= 10, 0 <= j <= 10}")),
+
+  # 0D universe and 0D empty
+  ("ZDisj_0d",
+    LBL("{() | }") + LBL("{() | }"),
+    LBL("{() | 1 < 0}")),
 
 ]
 
