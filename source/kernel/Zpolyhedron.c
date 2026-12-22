@@ -3919,36 +3919,43 @@ LBL *LBLDisjointUnion(LBL *A)
     // compute intersections and differences
     inter = LBLIntersection(res, tmpA);
 
-    // the difference can result in a non-disjoint union.
-    // Need to recurse on the diff:
-    diffA = LBLDifference(tmpA, res);
-    diffAdis = LBLDisjointUnion(diffA);
-    diffB = LBLDifference(res, tmpA);
-    diffBdis = LBLDisjointUnion(diffB);
-    LBLFree(diffA);
-    LBLFree(diffB);
-
-    newres = LBLConcatenate(LBLConcatenate(inter, diffAdis), diffBdis);
-
-    CanonicalLBL(newres);
-    LBLFree(res);
-    res = newres;
-
-    #ifdef DISJOINT_DEBUG
-    // check that there is no intersection between different LBLs in the union
-    for(LBL *tmp = res; tmp; tmp = tmp->next) {
-      for(LBL *tmp2 = tmp->next; tmp2; tmp2 = tmp2->next) {
-        LBL *ii;
-        ii = sLBLIntersection(tmp, tmp2);
-        if(ii) {
-          fprintf(stderr, "bug4!\n");
-          LBLPrint(stderr, P_VALUE_FMT, ii);
-        }
-        LBLFree(ii);
-      }
+    if(!inter || isEmptyLBL(inter)) {
+      // intersection is empty, so just stop the recursion
+      LBLFree(inter);
+      // and add tmpA to the result
+      res = LBLConcatenate(LBLCopy(tmpA), res);
     }
-    #endif
+    else {
+      // the difference can result in a non-disjoint union.
+      // Need to recurse on the differences:
+      diffA = LBLDifference(tmpA, res);
+      diffAdis = LBLDisjointUnion(diffA);
+      diffB = LBLDifference(res, tmpA);
+      diffBdis = LBLDisjointUnion(diffB);
+      LBLFree(diffA);
+      LBLFree(diffB);
 
+      newres = LBLConcatenate(LBLConcatenate(inter, diffAdis), diffBdis);
+
+      CanonicalLBL(newres);
+      LBLFree(res);
+      res = newres;
+
+      #ifdef DISJOINT_DEBUG
+      // check that there is no intersection between different LBLs in the union
+      for(LBL *tmp = res; tmp; tmp = tmp->next) {
+        for(LBL *tmp2 = tmp->next; tmp2; tmp2 = tmp2->next) {
+          LBL *ii;
+          ii = sLBLIntersection(tmp, tmp2);
+          if(ii) {
+            fprintf(stderr, "bug4!\n");
+            LBLPrint(stderr, P_VALUE_FMT, ii);
+          }
+          LBLFree(ii);
+        }
+      }
+      #endif
+    }
 
     // relink next
     tmpA->next = next;
