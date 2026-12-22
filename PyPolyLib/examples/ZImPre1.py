@@ -1,11 +1,10 @@
-import pypolylib
-from pypolylib import LBLRead, Transfo
+from pypolylib import LBL, Transfo
 
 # Image then Preimage
 # inspired from ZImPre1.in
 
 # LBL = (2i, 6j) avec domaine 1 <= i,j <= 100
-a = LBLRead("{(2i, 6j) | 1 <= i <= 100, 1 <= j <= 100}")
+a = LBL("{(2i, 6j) | 1 <= i <= 100, 1 <= j <= 100}")
 print("a =", a)
 
 # fonction (i,j) -> (2i, 3j)

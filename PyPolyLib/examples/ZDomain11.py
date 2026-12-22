@@ -1,12 +1,9 @@
-import pypolylib_core as pl
-from pypolylib import LBLRead
-pl.LBLRead = LBLRead
-
+from pypolylib import LBL
 
 # This is a test python program (inspired from ZDomain11.in)
 
 # Create an LBL from a string:
-a = pl.LBLRead("{(2i, 0, 52i+66j) | 198k <= -150i+j, 264k >= -200i+j, 9j <= 2i, 5j >= i, i <= 1000}")
+a = LBL("{(2i, 0, 52i+66j) | 198k <= -150i+j, 264k >= -200i+j, 9j <= 2i, 5j >= i, i <= 200}")
 
 print("a =", a)
 # should be something like:

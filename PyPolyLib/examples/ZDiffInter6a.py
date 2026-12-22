@@ -1,13 +1,11 @@
-import pypolylib_core as pl
-from pypolylib import LBLRead
-pl.LBLRead = LBLRead
+from pypolylib import LBL
 
 # This is a test python program (inspired from ZDiffInter6a.in)
 
 # Create two LBLs from strings:
-a = pl.LBLRead("{(i, j)  | 1 <= i <= 20, 1 <= j <= 20}")
-b = pl.LBLRead("{(2i, j) | 1 <= i <= 50, j = 10}")
-# or: b = pl.LBLRead("{(2i, 10) | 1 <= i <= 50}")
+a = LBL("{(i, j)  | 1 <= i <= 20, 1 <= j <= 20}")
+b = LBL("{(2i, j) | 1 <= i <= 50, j = 10}")
+# or: b = LBL("{(2i, 10) | 1 <= i <= 50}")
 
 # in a: all integer (i,j) in [1, 20]
 # in b: only even i's up to 100, and j = 10.
