@@ -11,6 +11,14 @@ def test_func(a):
     assert a.included(b), "a not included in zdomain(a)"
     assert b.included(a), "zdomain(a) not included in a"
 
+    # Idempotence:
+    # calling zdomain() on an already-eliminated Z-domain must be stable
+    c = b.zdomain()
+    assert b.included(c) and c.included(b), "zdomain() is not idempotent"
+
+    # Verify no existential variables remain in the output
+    for part in b.sLBL_list():
+        assert part._lbl.Lat.nb_existential() == 0
 
 # call this function if a test fails:
 def fail_func(a):
@@ -45,10 +53,49 @@ tests = [
     ("ZDomain from ImFlatten",
      LBL("{(i, j) | 3i-10k >= 0, i <= 100, -i+5k >= 0}")),
 
+    ### More tests:
+    # Existential version of Pugh91: j is eliminated, leaving only 1D i with
+    # discrete gaps/empty set
+    ("omega_proj",
+     LBL("{(i) | 11i+13j>=27, 11i+13j<=45, 7i-9j+10>=0, -7i+9j+4>=0}")),
+
+    # Pure congruence / parity existential (no inequality gap, only
+    # divisibility!)
+    ("even_odd_contradiction",
+     LBL("{(i) | i = 2k, i = 2l + 1}")),
+
+    # Diophantine gcd condition: exists k, l in Z s.t. i = 6k + 10l  <=>  i
+    # is even
+    ("gcd_existential",
+     LBL("{(i) | 0 <= i <= 20, i = 6k + 10l}")),
+
+    # k has only a lower bound; any i >= 0 has infinitely many valid k >= i
+    ("unbounded_existential",
+     LBL("{(i) | 0 <= i <= 10, k >= i}")),
+
+    # Free existential variable k coupled only by congruence: i + 3k >= 5
+    ("free_exist_stride",
+     LBL("{(i) | -5 <= i <= 10, i = 3k + 1}")),
+
+    # Union of two LBLs, each with its own existential variable
+    ("union",
+     LBL("{(i) | 0 <= i <= 10, i = 2k}") +
+     LBL("{(i) | 0 <= i <= 10, i = 3k}")),
+
+    # 0D decision problem (pure sentence: exists k in Z s.t.
+    # 2 <= 3k <= 4 -> true; 1 <= 3k <= 2 -> false)
+    ("0d_true",
+     LBL("{() | 2 <= 3k <= 4}")),
+    ("0d_false",
+     LBL("{() | 1 <= 3k <= 2}")),
+
+    ("bignum_existential",
+     LBL("{(i) | 20000000000000000000 <= 2k <= 20000000000000000004, i = k}")),
 ]
 
 
 from do_tests import do_tests
+
 do_tests(tests, test_func, fail_func)
 
 

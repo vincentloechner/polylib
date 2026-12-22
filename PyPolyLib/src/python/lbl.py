@@ -121,6 +121,7 @@ class LBL:
                     f"expected a string or an LBL object, "
                     f" got <{type(obj).__name__}>"
                 )
+            self.dimension = self._lbl.dimension();
 
     def __repr__(self):
         """

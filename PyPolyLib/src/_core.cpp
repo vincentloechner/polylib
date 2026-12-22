@@ -112,10 +112,15 @@ PYBIND11_MODULE(_core, m) {
 
             set_mpz_from_pyobj(self.p[i][j], val);
         }, py::arg("idx:tuple"), py::arg("value"))
+
+        // --- methods on Matrices ---
         .def("print", [](Matrix &self) {
             Matrix_Print(stdout, " %s", &self);
         })
-        // --- methods on Matrices ---
+        .def("nb_existential", [](Matrix &self) {
+            // number of existential variables in a Lattice
+            return LatCountZeroCols(&self);
+        })
         // Inverse
         .def("inverse", [](Matrix *self) {
             if (self->NbRows != self->NbColumns)
@@ -151,7 +156,7 @@ PYBIND11_MODULE(_core, m) {
         return MatrixPtr(Matrix_Alloc(nbrows, nbcols));
     }, py::arg("nbrows"), py::arg("nbcols"));
 
-    // not used anymore, replaced by a clean read from an array.
+    // not used anymore, replaced by a clean read from a Python array
     m.def("matrix_read_from_string", [](const std::string &s) {
         FILE *f = tmpfile();
         fputs(s.c_str(), f);
@@ -167,7 +172,6 @@ PYBIND11_MODULE(_core, m) {
     }, py::arg("string"));
 
     m.def("matrix_read_from_array", [](py::object in_obj) {
-
         // If it's not already an ndarray, convert with dtype=object so big ints never become float64!
         py::array in_matrix;
         if (py::isinstance<py::array>(in_obj)) {
@@ -296,6 +300,9 @@ PYBIND11_MODULE(_core, m) {
             std::string result(buf, size);
             free(buf);
             return result;
+        })
+        .def("dimension", [](LBL &self) {
+            return self.Lat->NbRows - 1;
         })
 
         // LBL operations
