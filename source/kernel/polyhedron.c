@@ -3647,7 +3647,7 @@ Polyhedron *DomainDifference(Polyhedron *Pol1, Polyhedron *Pol2,
   if (!Pol1)
     return(NULL);
   if (!Pol2)
-    return(Polyhedron_Copy(Pol1));
+    return(Domain_Copy(Pol1));
   if (Pol1->Dimension != Pol2->Dimension) {
     errormsg1("DomainDifference", "diffdim",
               "operation on different dimensions");

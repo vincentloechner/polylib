@@ -25,12 +25,11 @@
 #define HOLES_DEBUG 1
 #define SIMPLIFY_DEBUG 1
 #define SIMPLIFY2_DEBUG 1
+#define SIMPLIFY2_TEST_DEBUG 1
 #define IMAGE_DEBUG 1
 #define CONTAIN_DEBUG 1
 #define DISJOINT_DEBUG 1
 #endif
-// #define SIMPLIFY2_DEBUG 1
-// #define SIMPLIFY2_TEST_DEBUG 1
 
 static LBL *LBLConcatenate(LBL *A, LBL *B);
 static LBL *sLBLIntersection(LBL *, LBL *);
@@ -2447,6 +2446,11 @@ static Polyhedron *sLBLCompute_holes(LBL *A, Polyhedron **pExact)
 
   // build final domain: (rest - not_a_hole)
   holes = DomainDifference(rest, not_a_hole, MAXNOOFRAYS);
+  #ifdef HOLES_DEBUG
+  fprintf(stderr, "------- Final computation -------\n");
+  fprintf(stderr, "initial holes = ");
+  Polyhedron_Print(stderr, P_VALUE_FMT, holes);
+  #endif
   holes = DomainConstraintSimplify(holes, MAXNOOFRAYS);
   holes = Domain_Remove_Integer_Empty(holes);
   Domain_Free(rest);
@@ -3967,8 +3971,10 @@ LBL *LBLDisjointUnion(LBL *A)
     Domain_Free(tmp->P);
     tmp->P = disjP;
   }
-  CanonicalLBL(res);
 
+  // CanonicalLBL(res);
+  // also remove empty LBLs from the result:
+  LBLSimplifyEmpty(res);
 
   return(res);
-}
+} // LBLDisjointUnion
