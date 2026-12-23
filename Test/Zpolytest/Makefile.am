@@ -71,6 +71,7 @@ TEST_FILES_32 =  \
 	ZInter2.in  \
 	ZInter3.in  \
 	ZInter8.in  \
+	ZInter9.in  \
 	ZInter11.in  \
 	ZInter12.in  \
 	ZPre1.in \

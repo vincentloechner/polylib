@@ -1,15 +1,15 @@
 # from zdiff8, is the first lbl included in the second of the list?
 M 2
 3 2
-   0    3 
-   1    0 
-   0    1 
+   0    3
+   1    0
+   0    1
 
 
 3 3
-   3    0    0 
-   0    1    0 
-   0    0    1 
+   3    0    0
+   0    1    0
+   0    0    1
 
 D 2
 2 3
