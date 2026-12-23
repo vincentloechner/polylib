@@ -631,6 +631,10 @@ LBL *LBLPreimage(LBL *A, Matrix *Func) {
 } /* LBLPreimage */
 
 
+// TODO: when intersecting two LBLs with an existential variable, the
+// result has two existential variables and the second one is not eliminated
+// by canonical, even if they can be equal... happens when intersecting
+// the LBL with itself.
 
 /*
  * Return the LBL intersection of the single-LBLs 'A' and 'B'.
