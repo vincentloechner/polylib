@@ -153,8 +153,9 @@ static LBL *sLBLCopy(LBL *A)
 LBL *LBLCopy(LBL *L)
 {
   LBL *copy;
-  copy = sLBLCopy(L);
+  if(!L) return NULL;
 
+  copy = sLBLCopy(L);
   if (L->next != NULL)
     copy->next = LBLCopy(L->next);
   return copy;
@@ -325,8 +326,10 @@ Bool LBLIncluded(LBL *A, LBL *B)
   // check if diff is integer empty
   // search an integer solution, stop as soon as found
   for(LBL *tmp = diff; tmp; tmp = tmp->next) {
-    if((tmp->P = Domain_Remove_Integer_Empty(tmp->P))) {
-      break;
+    if(tmp->P) {
+      if((tmp->P = Domain_Remove_Integer_Empty(tmp->P))) {
+        break;
+      }
     }
   }
 
@@ -3482,11 +3485,11 @@ static void sLBLCanonical(LBL *A)
     if(A->Lat->NbColumns > 1) {
       Matrix_Free(A->Lat);
       A->Lat = Matrix_Alloc(dimension + 1, 1);
-      for(int j = 0 ; j < dimension; j++) {
-        value_set_si(A->Lat->p[0][j], 0);
-      }
-      value_set_si(A->Lat->p[0][dimension], 1);
     }
+    for(int j = 0 ; j < dimension; j++) {
+      value_set_si(A->Lat->p[0][j], 0);
+    }
+    value_set_si(A->Lat->p[0][dimension], 1);
     return;
   }
 
@@ -3978,3 +3981,8 @@ LBL *LBLDisjointUnion(LBL *A)
 
   return(res);
 } // LBLDisjointUnion
+
+
+// TODO:
+// LBL2integer_polyhedron
+// Disjoint and simplify could be using this ^^
