@@ -1,5 +1,7 @@
 See the git commit log.
 
 Major updates:
-- 2021 : moved to MIT license
+- 2026: the Python interface + a lot of debug - v6.0x
+- 2025: LBL operations
+- 2021: moved to MIT license
 - .../...
