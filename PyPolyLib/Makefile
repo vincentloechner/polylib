@@ -22,7 +22,8 @@ venv:
 
 build/polylib-local:
 	# initial cmake to create the build tree
-	$(CMAKE) -S . -B build/polylib-local -DPOLYLIB_DIR=../build  -DPOLYLIB_USE_UNINSTALLED=ON
+	$(CMAKE) -S . -B build/polylib-local -DPOLYLIB_DIR=../build  \
+			-DPOLYLIB_USE_UNINSTALLED=ON -DCMAKE_BUILD_TYPE=Debug
 
 reinstall: all
 	$(PYTHON) -m venv $(VENV)

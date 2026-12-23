@@ -26,6 +26,7 @@ print()
 print(f"set(i) = {set(i)}")
 
 
+# DO NOT SHOW THE PLOTS ON THE FIRST DEMO.
 ##############################################################################
 # 1. plot a and b and i
 # 2. all of them in the same window
