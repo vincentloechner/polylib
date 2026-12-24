@@ -388,6 +388,26 @@ int main() {
     LBLPrint(stdout, P_VALUE_FMT, ZD);
     break;
 
+    case 25: /* LBLIntersection full test: */
+    ZA = LBLAlloc(a, A);
+    ZB = LBLAlloc(b, B);
+    ZC = LBLIntersection(ZA, ZB);
+    // commutativity
+    ZD = LBLIntersection(ZB, ZA);
+    printf("commutativity: %d, %d\n", LBLIncluded(ZC, ZD), LBLIncluded(ZD, ZC));
+    // inclusion in original LBLs
+    printf("inclusion: %d, %d\n", LBLIncluded(ZC, ZA), LBLIncluded(ZC, ZB));
+    // idempotence
+    LBLFree(ZD);
+    ZD = LBLIntersection(ZC, ZC);
+    // ZC == ZD
+    printf("idempotence: %d, %d\n", LBLIncluded(ZC, ZD), LBLIncluded(ZD, ZC));
+
+    // // TODO: check that all points of ZC are contained in A and in B.
+    // c = Matrix_Alloc(0, 2);
+    // C = Constraints2Polyhedron(c, WS);
+    // D = Polyhedron_Scan(ZA->P, C, WS);
+    break;
 
   case 100: /* just alloc and normalize */
     ZA = LBLAlloc(a,A);

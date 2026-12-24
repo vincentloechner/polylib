@@ -34,5 +34,8 @@ D 2
 # intersection
 # F 7
 
-# could also do: LBLDifference and LBLIntersection, check equality of the union
-F 22
+# can do: LBLDifference and LBLIntersection, check equality of the union
+# F 22
+
+# full intersection test:
+F 25
