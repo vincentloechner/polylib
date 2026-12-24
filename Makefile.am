@@ -225,11 +225,11 @@ document:
 dist-hook: document
 	rm -rf `find $(distdir)/doc -name CVS`
 
-clean-local:
-	rm -f polylib*.pc polylib*-uninstalled.sh
+# clean-local:
+#	rm -f polylib*.pc polylib*-uninstalled.sh
 
 distclean-local:
-	rm -rf doc/codeDoc
+	rm -rf doc/codeDoc polylib*.pc polylib*-uninstalled.sh
 
 install-data-local:
 	@test -z "$(pkgconfig_libdir)" || $(mkdir_p) "$(DESTDIR)$(pkgconfig_libdir)"
