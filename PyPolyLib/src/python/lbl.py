@@ -324,7 +324,7 @@ class LBL:
         while node is not None:
             poly = node.P
             while poly is not None:
-                result.append(LBL(pl.LBLAlloc(node.Lat, poly.copy())))
+                result.append(LBL(pl.LBLAlloc(node.Lat, poly.copy_poly())))
                 poly = poly.next
             node = node.next
 
@@ -359,6 +359,10 @@ class LBL:
     def __add__(self, other):
         """Union : a + b  ≡  a.union(b)"""
         return self.union(other)
+    # this one is the Python standard on sets:
+    def __or__(self, other):
+        """Union : a | b  ≡  a.union(b)"""
+        return self.union(other)
 
     def __sub__(self, other):
         """Difference : a - b  ≡  a.difference(b)"""
@@ -367,6 +371,10 @@ class LBL:
     def __mul__(self, other):
         """Intersection : a * b  ≡  a.intersection(b)"""
         return self.intersection(other)
+    # this one is the Python standard on sets:
+    def __and__(self, other):
+        """Intersection : a & b  ≡  a.intersection(b)"""
+        return self.intersection(other)
 
     def __eq__(self, other):
         """Equality : A == B  ≡  (A ⊆ B and B ⊆ A)"""
@@ -374,6 +382,7 @@ class LBL:
             return NotImplemented
         return self.included(other) and other.included(self)
 
+    # I'm lazy, 'in' can mean both "point is in LBL" and "LBL is part of LBL".
     def __contains__(self, other):
         """
         Inclusion test, geometric OR pythonic:
@@ -384,6 +393,16 @@ class LBL:
             return other.included(self)
         else:
             return self.contains_point(other)
+    # This one is the Python standard on sets:
+    def __le__(self, other):
+        """
+        Inclusion test (on sets)
+        - lbl1 <= lbl2 : tests whether lbl1 ⊆ lbl2
+        """
+        if isinstance(other, LBL):
+            return other.included(self)
+        else:
+            return NotImplemented
 
     def __bool__(self):
         """if (self): True if the LBL is not empty."""
@@ -540,7 +559,8 @@ def _iter_single_lbl(lat, poly, seen):
                 hi = hi_c if hi is None else min(hi, hi_c)
         return lo, hi
 
-    def _enumerate(k, point):
+    def _enumerate(scan, k, point):
+        """scan a polyhedron, scan is the linked list of scan polyhedra"""
         if k == dim:
             # got a point being scanned
             img = []
@@ -554,15 +574,15 @@ def _iter_single_lbl(lat, poly, seen):
                 seen.add(pt)
                 yield pt
             return
-        if not scan_list:
-            # got an early exit during plot (window closed?)
+        if not scan:
+            # got an early exit during scan (plot window closed?)
             return
         # continue scanning inner dimensions
-        lo, hi = get_bounds(scan_list[k], k, point)
+        lo, hi = get_bounds(scan, k, point)
         if lo is None or hi is None:
             return
         for val in range(lo, hi + 1):
-            yield from _enumerate(k + 1, point + [val])
+            yield from _enumerate(scan.next, k + 1, point + [val])
 
     # _iter_single_lbl(self, lat, poly, seen) starts here:
     dim = poly.dimension
@@ -575,9 +595,4 @@ def _iter_single_lbl(lat, poly, seen):
     ctx = pl.constraints2polyhedron(ctx_mat)
     scan = poly.scan(ctx)
 
-    # Collect scan polyhedra into a list (one per dimension)
-    scan_list = []
-    while scan is not None:
-        scan_list.append(scan)
-        scan = scan.next
-    yield from _enumerate(0, [])
+    yield from _enumerate(scan, 0, [])

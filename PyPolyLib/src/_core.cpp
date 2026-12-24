@@ -4,6 +4,7 @@
  * copyright 2026 Vincent Loechner
  */
 
+#include <memory>
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 
@@ -13,38 +14,51 @@
 extern "C" {
 #include "polylib/polylibgmp.h"
 }
-
 namespace py = pybind11;
 
-// --- Custom Shredder for LBL ---
-struct LBLDeleter {
-    void operator()(LBL* p) const {
-        if (p) LBLFree(p);
-    }
-};
-using LBLPtr = std::unique_ptr<LBL, LBLDeleter>;
-
-// --- The same goes for Matrix and Polyhedron ---
 struct MatrixDeleter {
-    void operator()(Matrix* p) const {
-        if (p) Matrix_Free(p);
+    void operator()(Matrix* p) const noexcept {
+        if (p) {
+            Matrix_Free(p);
+        }
     }
 };
-using MatrixPtr = std::unique_ptr<Matrix, MatrixDeleter>;
-
 struct PolyhedronDeleter {
-    void operator()(Polyhedron* p) const {
-        if (p) Polyhedron_Free(p);
+    void operator()(Polyhedron* p) const noexcept {
+        if (p) {
+            Domain_Free(p);
+        }
     }
 };
-using PolyhedronPtr = std::unique_ptr<Polyhedron, PolyhedronDeleter>;
+struct LBLDeleter {
+    void operator()(LBL* p) const noexcept {
+        if (p) {
+            LBLFree(p);
+        }
+    }
+};
+
+using MatrixPtr     = std::shared_ptr<Matrix>;
+using PolyhedronPtr = std::shared_ptr<Polyhedron>;
+using LBLPtr        = std::shared_ptr<LBL>;
+inline MatrixPtr make_matrix_ptr(Matrix* p) {
+    return p ? MatrixPtr(p, MatrixDeleter{}) : nullptr;
+}
+inline PolyhedronPtr make_polyhedron_ptr(Polyhedron* p) {
+    return p ? PolyhedronPtr(p, PolyhedronDeleter{}) : nullptr;
+}
+inline LBLPtr make_lbl_ptr(LBL* p) {
+    return p ? LBLPtr(p, LBLDeleter{}) : nullptr;
+}
 
 
 // just a view for the polyhedra Constraints and Rays accessors:
 struct Poly_Matrix_View {
     Polyhedron *p;
     Value **value_ptr;
+    unsigned rows;      // number of entries in the matrix
 };
+
 
 // C++ helpers: works for any Python int (arbitrary precision)
 py::object get_value_from_matrix(Value **mat_ptr, int i, int j) {
@@ -102,16 +116,29 @@ PYBIND11_MODULE(_core, m) {
         .def_readonly("nbcolumns", &Matrix::NbColumns)
         // --- accessors to gmp values ---
         .def("__getitem__", [](Matrix &self, py::tuple idx) -> py::object {
+            if (idx.size() != 2) {
+                throw py::index_error("Expected a 2-tuple index");
+            }
             int i = idx[0].cast<int>();
             int j = idx[1].cast<int>();
-            return get_value_from_matrix(self.p, i, j);
-        }, py::arg("idx:tuple"))
+            if (i >= 0 && i < self.NbRows &&
+                j >= 0 && j < self.NbColumns) {
+                return get_value_from_matrix(self.p, i, j);
+            }
+            throw py::index_error("Matrix index out of range");
+        }, py::arg("idx"))
         .def("__setitem__", [](Matrix &self, py::tuple idx, py::object val) {
+            if (idx.size() != 2) {
+                throw py::index_error("Expected a 2-tuple index");
+            }
             int i = idx[0].cast<int>();
             int j = idx[1].cast<int>();
-
-            set_mpz_from_pyobj(self.p[i][j], val);
-        }, py::arg("idx:tuple"), py::arg("value"))
+            if (i >= 0 && i < self.NbRows &&
+                j >= 0 && j < self.NbColumns) {
+                    set_mpz_from_pyobj(self.p[i][j], val);
+            }
+            throw py::index_error("Matrix index out of range");
+        }, py::arg("idx"), py::arg("value"))
 
         // --- methods on Matrices ---
         .def("print", [](Matrix &self) {
@@ -134,26 +161,26 @@ PYBIND11_MODULE(_core, m) {
                 Matrix_Free(result);
                 throw std::domain_error("The matrix is not invertible");
             }
-            return MatrixPtr(result);
+            return make_matrix_ptr(result);
         })
         // Product
         .def("multiply", [](Matrix *self, Matrix *b) {
             Matrix *result = Matrix_Alloc(self->NbRows, b->NbColumns);
             Matrix_Product(self, b, result);
-            return MatrixPtr(result);
+            return make_matrix_ptr(result);
         }, py::arg("b"))
-        // base operations: copy, print
-        .def("print", [](Matrix &self) {
-            Matrix_Print(stdout, " %s", &self);
-        })
+        // copy
         .def("copy", [](Matrix &self) {
-            return MatrixPtr(Matrix_Copy(&self));
+            return make_matrix_ptr(Matrix_Copy(&self));
         })
         ;
 
     // --- Matrix creation ---
     m.def("matrix_alloc", [](unsigned nbrows, unsigned nbcols) {
-        return MatrixPtr(Matrix_Alloc(nbrows, nbcols));
+        Matrix* raw = Matrix_Alloc(nbrows, nbcols);
+        // std::printf("C++ sees sizeof(Matrix)=%zu ptr=%p rows=%u cols=%u p=%p\n",
+        //             sizeof(Matrix), (void*)raw, raw->NbRows, raw->NbColumns, (void*)raw->p);
+        return make_matrix_ptr(raw);
     }, py::arg("nbrows"), py::arg("nbcols"));
 
     // not used anymore, replaced by a clean read from a Python array
@@ -168,7 +195,7 @@ PYBIND11_MODULE(_core, m) {
         Matrix *mat = Matrix_Alloc(nb_rows, nb_cols);
         Matrix_Read_InputFile(mat, f);
         fclose(f);
-        return MatrixPtr(mat);
+        return make_matrix_ptr(mat);
     }, py::arg("string"));
 
     m.def("matrix_read_from_array", [](py::object in_obj) {
@@ -187,25 +214,39 @@ PYBIND11_MODULE(_core, m) {
         py::ssize_t rows = in_matrix.shape(0);
         py::ssize_t cols = in_matrix.shape(1);
 
-        MatrixPtr mat(Matrix_Alloc(rows, cols));
+        Matrix *mat = Matrix_Alloc(rows, cols);
 
         for (py::ssize_t i = 0; i < rows; ++i) {
             for (py::ssize_t j = 0; j < cols; ++j) {
                 set_mpz_from_pyobj(mat->p[i][j], in_matrix[py::make_tuple(i, j)]);
             }
         }
-        return mat;
+        return make_matrix_ptr(mat);
     }, py::arg("matrix"));
 
 
     // --------------------- Polyhedron ---------------------------
     // Specific class to get read access to Constraint and to Ray matrices:
     py::class_<Poly_Matrix_View>(m, "Poly_Matrix_View")
-        .def("__getitem__", [](Poly_Matrix_View &p, py::tuple idx) {
+        // .def("__getitem__", [](Poly_Matrix_View &p, py::tuple idx) {
+        //     int i = idx[0].cast<int>();
+        //     int j = idx[1].cast<int>();
+        //     return get_value_from_matrix(p.value_ptr, i, j);
+        // });
+        .def("__getitem__", [](const Poly_Matrix_View &p, py::tuple idx) {
+            if (idx.size() != 2) {
+                throw py::index_error("Expected a 2-tuple index");
+            }
             int i = idx[0].cast<int>();
             int j = idx[1].cast<int>();
-            return get_value_from_matrix(p.value_ptr, i, j);
-        });
+            if (p.value_ptr &&
+                i >= 0 && i < p.rows &&
+                j >= 0 && j < p.p->Dimension + 2) {
+                return get_value_from_matrix(p.value_ptr, i, j);
+            }
+            throw py::index_error("Poly_(Constraints/Rays)_View index out of range");
+        }, py::arg("idx"));
+
     // Main Polyhedron class: Polyhedron.
     // all the methods available here handle SINGLE POLYHEDRA only, not domain
     // (linked lists of polyhedra)
@@ -216,50 +257,63 @@ PYBIND11_MODULE(_core, m) {
         .def_readonly("nbconstraints",  &Polyhedron::NbConstraints)
         .def_readonly("nbrays",         &Polyhedron::NbRays)
         .def_readonly("nbbid",          &Polyhedron::NbBid)
-        .def_property_readonly("next",
-            [](Polyhedron &p) -> Polyhedron* { return p.next; },
-            py::return_value_policy::reference)
 
-        // constraint and ray accessors with a buffer
-        .def_property_readonly("constraint", [](Polyhedron &p) {
-            return Poly_Matrix_View{
-                &p,
-                p.Constraint
-            };
-        }, py::return_value_policy::move)
-        .def_property_readonly("ray", [](Polyhedron &p) {
-            return Poly_Matrix_View{
-                &p,
-                p.Ray
-            };
-        }, py::return_value_policy::move)
+        // access to allocated structures:
+        // .def_property_readonly_static("next", [](py::object self) -> PolyhedronPtr {
+        //     auto ptr = self.cast<PolyhedronPtr>();
+        //     if (!ptr || !ptr->next) return nullptr;
+        //     return PolyhedronPtr(ptr, ptr->next);
+        // })
+        .def_property_readonly("next", py::cpp_function([](py::object self) -> PolyhedronPtr {
+            auto ptr = self.cast<PolyhedronPtr>();
+            if (!ptr || !ptr->next) return nullptr;
+            return PolyhedronPtr(ptr, ptr->next);
+        }, py::is_method(m.attr("Polyhedron"))))
+
+        .def_property_readonly("constraint", [](Polyhedron& p) {
+            return Poly_Matrix_View{&p, p.Constraint, p.NbConstraints};
+        })
+        .def_property_readonly("ray", [](Polyhedron& p) {
+            return Poly_Matrix_View{&p, p.Ray, p.NbRays};
+        })
 
         // polylib operators:
         .def("print", [](Polyhedron &self) {
             Polyhedron_Print(stdout, " %s", &self);
         })
-        .def("copy", [](Polyhedron &self) {
-            return PolyhedronPtr(Polyhedron_Copy(&self));
+        // copy of a single polyhedron, do not copy the domain:
+        .def("copy_poly", [](Polyhedron &self) {
+            return make_polyhedron_ptr(Polyhedron_Copy(&self));
         })
+        // not used:
         // .def("copy_domain", [](Polyhedron &self) {
-        //     return PolyhedronPtr(Domain_Copy(&self));
+        //     return make_polyhedron_ptr(Domain_Copy(&self));
         // })
         .def("image", [](Polyhedron &self, Matrix &m) {
-            return PolyhedronPtr(Polyhedron_Image(&self, &m, MAX_RAYS));
+            return make_polyhedron_ptr(Polyhedron_Image(&self, &m, MAX_RAYS));
         }, py::arg("matrix"))
         .def("preimage", [](Polyhedron &self, Matrix &m) {
-            return PolyhedronPtr(Polyhedron_Preimage(&self, &m, MAX_RAYS));
+            return make_polyhedron_ptr(Polyhedron_Preimage(&self, &m, MAX_RAYS));
         }, py::arg("matrix"))
         .def("add_constraints", [](Polyhedron &self, Matrix &m) {
-            return PolyhedronPtr(AddConstraints(m.p[0], m.NbRows, &self, MAX_RAYS));
+            if (!m.p) {
+                return make_polyhedron_ptr(Polyhedron_Copy(&self));
+            }
+            return make_polyhedron_ptr(AddConstraints(m.p[0], m.NbRows, &self, MAX_RAYS));
         }, py::arg("matrix"))
+        .def("intersect", [](Polyhedron *self, Polyhedron *P2) {
+            if (!self->Constraint) {
+                return make_polyhedron_ptr(Polyhedron_Copy(P2));
+            }
+            return make_polyhedron_ptr(AddConstraints(self->Constraint[0], self->NbConstraints, P2, MAX_RAYS));
+        }, py::arg("polyhedron"))
         .def("scan", [](Polyhedron &self, Polyhedron &C) {
             // single polyhedron scan only, unset/restore next:
             Polyhedron *next = self.next;
             self.next = NULL;
             Polyhedron *res = Polyhedron_Scan(&self, &C, MAX_RAYS);
             self.next = next;
-            return PolyhedronPtr(res);
+            return make_polyhedron_ptr(res);
         }, py::arg("context_polyhedron"))
         .def("is_bounded", [](Polyhedron &self) {
             if(self.NbBid != 0)
@@ -269,28 +323,45 @@ PYBIND11_MODULE(_core, m) {
                     return false;
             return true;
         })
-        .def("intersect", [](Polyhedron *self, Polyhedron *P2) {
-            return PolyhedronPtr(AddConstraints(self->Constraint[0], self->NbConstraints, P2, MAX_RAYS));
-        }, py::arg("polyhedron"));
         ;
 
     // --- Polyhedron creation ---
     m.def("constraints2polyhedron", [](Matrix *m) {
-        return PolyhedronPtr(Constraints2Polyhedron(m, MAX_RAYS));
-    }, py::arg("constraint matrix"));
+        return make_polyhedron_ptr(Constraints2Polyhedron(m, MAX_RAYS));
+    }, py::arg("constraint_matrix"));
 
 
     // ---------------------------- LBL ------------------------------
     py::class_<LBL, LBLPtr>(m, "LBL")
-        .def_property_readonly("Lat",
-            [](LBL &l) { return l.Lat; },
-            py::return_value_policy::reference)
-        .def_property_readonly("P",
-            [](LBL &l) { return l.P; },
-            py::return_value_policy::reference)
-        .def_property_readonly("next",
-            [](LBL &l) { return l.next; },
-            py::return_value_policy::reference)
+        // access to allocated structures:
+        // .def_property_readonly_static("Lat", [](LBLPtr self) -> MatrixPtr {
+        //     if (!self || !self->Lat) return nullptr;
+        //     return MatrixPtr(self, self->Lat);
+        // })
+        // .def_property_readonly_static("P", [](LBLPtr self) -> PolyhedronPtr {
+        //     if (!self || !self->P) return nullptr;
+        //     return PolyhedronPtr(self, self->P);
+        // })
+        // .def_property_readonly_static("next", [](LBLPtr self) -> LBLPtr {
+        //     if (!self || !self->next) return nullptr;
+        //     return LBLPtr(self, self->next);
+        // })
+        .def_property_readonly("Lat", py::cpp_function([](py::object self) -> MatrixPtr {
+            auto ptr = self.cast<LBLPtr>();
+            if (!ptr || !ptr->Lat) return nullptr;
+            return MatrixPtr(ptr, ptr->Lat);
+        }, py::is_method(m.attr("LBL"))))
+        .def_property_readonly("P", py::cpp_function([](py::object self) -> PolyhedronPtr {
+            auto ptr = self.cast<LBLPtr>();
+            if (!ptr || !ptr->P) return nullptr;
+            return PolyhedronPtr(ptr, ptr->P);
+        }, py::is_method(m.attr("LBL"))))
+        .def_property_readonly("next", py::cpp_function([](py::object self) -> LBLPtr {
+            auto ptr = self.cast<LBLPtr>();
+            if (!ptr || !ptr->next) return nullptr;
+            return LBLPtr(ptr, ptr->next);
+        }, py::is_method(m.attr("LBL"))))
+
         .def("__repr__", [](LBL *l) {
             char *buf = nullptr;
             size_t size = 0;
@@ -301,19 +372,20 @@ PYBIND11_MODULE(_core, m) {
             free(buf);
             return result;
         })
-        .def("dimension", [](LBL &self) {
+        .def("dimension", [](const LBL &self) -> unsigned {
+            if (!self.Lat || self.Lat->NbRows == 0) return 0;
             return self.Lat->NbRows - 1;
         })
 
         // LBL operations
         .def("intersection", [](LBL *self, LBL *b) {
-            return LBLPtr(LBLIntersection(self, b));
+            return make_lbl_ptr(LBLIntersection(self, b));
         }, py::arg("LBL"))
         .def("difference", [](LBL *self, LBL *b) {
-            return LBLPtr(LBLDifference(self, b));
+            return make_lbl_ptr(LBLDifference(self, b));
         }, py::arg("LBL"))
         .def("union", [](LBL *self, LBL *b) {
-            return LBLPtr(LBLUnion(self, b));
+            return make_lbl_ptr(LBLUnion(self, b));
         }, py::arg("LBL"))
         .def("contains_point", [](LBL *self, py::sequence point) {
             Matrix *mat = Matrix_Alloc(1, py::len(point));
@@ -329,30 +401,30 @@ PYBIND11_MODULE(_core, m) {
             return (bool)LBLIncluded(self, b);
         }, py::arg("LBL"))
         .def("z_domain", [](LBL *self) {
-            return LBLPtr(LBL2ZDomain(self));
+            return make_lbl_ptr(LBL2ZDomain(self));
         })
         .def("disjoint", [](LBL *self) {
-            return LBLPtr(LBLDisjointUnion(self));
+            return make_lbl_ptr(LBLDisjointUnion(self));
         })
         .def("image", [](LBL *self, Matrix *func) {
-            return LBLPtr(LBLImage(self, func));
+            return make_lbl_ptr(LBLImage(self, func));
         }, py::arg("matrix"))
         .def("preimage", [](LBL *self, Matrix *func) {
-            return LBLPtr(LBLPreimage(self, func));
+            return make_lbl_ptr(LBLPreimage(self, func));
         }, py::arg("matrix"))
         .def("isempty", [](LBL *self) {
             LBLSimplifyEmpty(self);
             return (bool)isEmptyLBL(self);
         })
         .def("copy", [](LBL *self) {
-            return LBLPtr(LBLCopy(self));
+            return make_lbl_ptr(LBLCopy(self));
         })
         ;
 
 
     // --- LBL creation ---
     m.def("LBLAlloc", [](Matrix *lat, Polyhedron *domain) {
-        return LBLPtr(LBLAlloc(lat, domain));
+        return make_lbl_ptr(LBLAlloc(lat, domain));
     }, py::arg("lat"), py::arg("domain"));
 
 }

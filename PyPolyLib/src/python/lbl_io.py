@@ -292,8 +292,7 @@ def _parse_lhs(lhs_str, variables):
     """
     lhs_str = lhs_str.strip()
     if lhs_str.startswith('(') and lhs_str.endswith(')'):
-        lhs_str = lhs_str[1:-1]
-    lhs_str = lhs_str.strip()
+        lhs_str = lhs_str[1:-1].strip()
     exprs = [e.strip() for e in lhs_str.split(',')] if lhs_str else []
 
     return [_parse_linear(e, variables) for e in exprs]
@@ -319,7 +318,7 @@ def _parse_constraints(constraints, variables):
         list: List of lists of integers representing the PolyLib constraints
     """
     # at least one row: positivity constraint
-    rows = [[1] + [0 for _ in range(len(variables))] + [1]]
+    rows = [[1] + [0]*len(variables) + [1]]
 
     # A user is allowed to write any expression
     # including <>= separators, for example "0 <= i = j < N <= k".
