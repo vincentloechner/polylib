@@ -34,30 +34,32 @@ Matrix *Matrix_Alloc(unsigned NbRows, unsigned NbColumns) {
   }
   Mat->NbRows = NbRows;
   Mat->NbColumns = NbColumns;
+  // no data allocation:
   if (NbRows == 0 || NbColumns == 0) {
     Mat->p = (Value **)0;
     Mat->p_Init = (Value *)0;
     Mat->p_Init_size = 0;
-  } else {
-    q = (Value **)malloc(NbRows * sizeof(*q));
-    if (!q) {
-      free(Mat);
-      errormsg1("Matrix_Alloc", "outofmem", "out of memory space");
-      return 0;
-    }
-    p = value_alloc(NbRows * NbColumns, &Mat->p_Init_size);
-    if (!p) {
-      free(q);
-      free(Mat);
-      errormsg1("Matrix_Alloc", "outofmem", "out of memory space");
-      return 0;
-    }
-    Mat->p = q;
-    Mat->p_Init = p;
-    for (i = 0; i < NbRows; i++) {
-      *q++ = p;
-      p += NbColumns;
-    }
+    return Mat;
+  }
+
+  q = (Value **)malloc(NbRows * sizeof(*q));
+  if (!q) {
+    free(Mat);
+    errormsg1("Matrix_Alloc", "outofmem", "out of memory space");
+    return 0;
+  }
+  p = value_alloc(NbRows * NbColumns, &Mat->p_Init_size);
+  if (!p) {
+    free(q);
+    free(Mat);
+    errormsg1("Matrix_Alloc", "outofmem", "out of memory space");
+    return 0;
+  }
+  Mat->p = q;
+  Mat->p_Init = p;
+  for (i = 0; i < NbRows; i++) {
+    *q++ = p;
+    p += NbColumns;
   }
 
   return Mat;
@@ -124,7 +126,7 @@ void Matrix_Print(FILE *Dst, const char *Format, Matrix *Mat) {
   {
     return;
   }
-  
+
 
   fprintf(Dst, "%d %d\n", NbRows = Mat->NbRows, NbColumns = Mat->NbColumns);
   if (NbColumns == 0) {
@@ -247,7 +249,7 @@ Matrix *Matrix_ReadFile(FILE *fp) {
 
 /*
  * Basic hermite engine
- * 
+ *
  * Modifies H to its HNF, writes to U and Q if not NULL.
  * returns the rank of H.
  */
@@ -442,7 +444,7 @@ static int hermite(Matrix *H, Matrix *U, Matrix *Q) {
 /*
  * Right Hermite
  * Computes H, U and Q such that: A = QH, and UA = H
- * 
+ *
  * Allocates matrices *Qp and *Up if Qp and Up are not NULL.
  */
 void right_hermite(Matrix *A, Matrix **Hp, Matrix **Up, Matrix **Qp) {
@@ -517,7 +519,7 @@ void right_hermite(Matrix *A, Matrix **Hp, Matrix **Up, Matrix **Qp) {
 /*
  * Left Hermite:
  * compute H, U and Q such that: A = HQ, and AU = H.
- * 
+ *
  * Allocates matrices *Qp and *Up if Qp and Up are not NULL.
  */
 void left_hermite(Matrix *A, Matrix **Hp, Matrix **Qp, Matrix **Up) {
