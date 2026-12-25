@@ -100,7 +100,15 @@ void set_mpz_from_pyobj(mpz_t target, py::handle val) {
 
 //     return value;
 // }
-
+bool is_bounded_poly(Polyhedron &poly) {
+    // Check if a (single) polyhedron is bounded
+    if(poly.NbBid != 0)
+    return false;
+    for(unsigned r = 0; r < poly.NbRays; r++)
+    if(value_zero_p(poly.Ray[r][poly.Dimension + 1]))
+        return false;
+    return true;
+}
 
 PYBIND11_MODULE(_core, m) {
     // ----------------------- Memory management ----------------------
@@ -121,8 +129,9 @@ PYBIND11_MODULE(_core, m) {
             }
             int i = idx[0].cast<int>();
             int j = idx[1].cast<int>();
-            if (i >= 0 && i < self.NbRows &&
-                j >= 0 && j < self.NbColumns) {
+            if (self.p &&
+                i >= 0 && static_cast<unsigned>(i) < self.NbRows &&
+                j >= 0 && static_cast<unsigned>(j) < self.NbColumns) {
                 return get_value_from_matrix(self.p, i, j);
             }
             throw py::index_error("Matrix index out of range");
@@ -133,9 +142,11 @@ PYBIND11_MODULE(_core, m) {
             }
             int i = idx[0].cast<int>();
             int j = idx[1].cast<int>();
-            if (i >= 0 && i < self.NbRows &&
-                j >= 0 && j < self.NbColumns) {
-                    set_mpz_from_pyobj(self.p[i][j], val);
+            if (self.p &&
+                i >= 0 && static_cast<unsigned>(i) < self.NbRows &&
+                j >= 0 && static_cast<unsigned>(j) < self.NbColumns) {
+                set_mpz_from_pyobj(self.p[i][j], val);
+                return;
             }
             throw py::index_error("Matrix index out of range");
         }, py::arg("idx"), py::arg("value"))
@@ -316,12 +327,7 @@ PYBIND11_MODULE(_core, m) {
             return make_polyhedron_ptr(res);
         }, py::arg("context_polyhedron"))
         .def("is_bounded", [](Polyhedron &self) {
-            if(self.NbBid != 0)
-                return false;
-            for(unsigned r = 0; r < self.NbRays; r++)
-                if(value_zero_p(self.Ray[r][self.Dimension + 1]))
-                    return false;
-            return true;
+            return is_bounded_poly(self);
         })
         ;
 
@@ -415,6 +421,14 @@ PYBIND11_MODULE(_core, m) {
         .def("isempty", [](LBL *self) {
             LBLSimplifyEmpty(self);
             return (bool)isEmptyLBL(self);
+        })
+        .def("is_bounded", [](LBL *self) {
+            for(Polyhedron *p = self->P; p; p = p->next) {
+                if(!is_bounded_poly(*p)) {
+                    return false;
+                }
+            }
+            return true;
         })
         .def("copy", [](LBL *self) {
             return make_lbl_ptr(LBLCopy(self));

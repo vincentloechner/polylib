@@ -206,6 +206,15 @@ class LBL:
         """
         return self._lbl is None or self._lbl.P is None or self._lbl.isempty()
 
+    def is_bounded(self):
+        """
+        Checks whether this LBL is bounded
+
+        Returns:
+          bool: True if the lbl is bounded, False otherwise
+        """
+        return self._lbl is None or self._lbl.P is None or self._lbl.is_bounded()
+
     def contains_point(self, point):
         """
         Checks whether this LBL contains a point (iterable of right dimension)
@@ -307,7 +316,7 @@ class LBL:
         - opacity (float): this window opacity (default: 1.0)
         - title (string): window title (needs to be set by the first call if
             there are subplots)
-        - zoom_multiplier: multiplier applied to rays/lines to extend the base
+        - zoom: multiplier applied to rays/lines to extend the base
             vertices along all infinite directions (default: 6)
         """
         lbl_plot(self, *args, **kwargs)

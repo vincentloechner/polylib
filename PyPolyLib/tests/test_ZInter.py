@@ -47,7 +47,7 @@ tests = [
     ),
     # Existential variables with the same name `k` on both sides
     (
-        "shared_existential_name",
+        "shared_exist_name",
         LBL("{(i) | 0 <= i <= 20, i = 2k}"),
         LBL("{(i) | 0 <= i <= 20, i = 3k}"),
     ),

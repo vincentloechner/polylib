@@ -122,7 +122,7 @@ _lbl_plot_window: list["MyWindow | None"] = [None]
 def lbl_plot(
         lbl, *args,
         show_points=True, subplot=False, show_grid="custom", color=None,
-        bg=False, opacity=1, zoom_multiplier=RAY_MULTIPLIER, **kwargs
+        bg=False, opacity=1, zoom=RAY_MULTIPLIER, **kwargs
     ):
     """
     Plots the LBL using the pyvista plotting library
@@ -141,7 +141,7 @@ def lbl_plot(
     - opacity (float): this window opacity (default: 1.0)
     - title (string): window title (needs to be set by the first call if
         there are subplots)
-    - zoom_multiplier: multiplier applied to rays/lines to extend the base
+    - zoom: multiplier applied to rays/lines to extend the base
         vertices along all infinite directions (default: 6)
     """
     global _lbl_plot_window
@@ -181,7 +181,7 @@ def lbl_plot(
     # some LBLs in the same window (to the view list) and do the rendering
     if not subplot:
         # this is the main part that will render all single LBLs
-        _render_LBLs(plotter, zoom_multiplier)
+        _render_LBLs(plotter, zoom)
         if not plotter._3D:
             # this is a 2D plot in a 3D scene, disable z-axis:
             plotter.enable_2d_style()
@@ -233,7 +233,7 @@ def lbl_plot(
 
 
 
-def _render_LBLs(plotter, zoom_multiplier):
+def _render_LBLs(plotter, zoom):
     """
     Render all single LBLs in the plotter.LBL_views list.
     """
@@ -243,7 +243,7 @@ def _render_LBLs(plotter, zoom_multiplier):
     bbox_large = None
     if not plotter.all_bounded:
         # get the matrix of constraints of the bounding box
-        bbox = _bounding_box_lbl(plotter.LBL_views, zoom_multiplier)
+        bbox = _bounding_box_lbl(plotter.LBL_views, zoom)
         constant_dim = bbox.nbcolumns - 1
         bbox_large = bbox.copy()
         for i in range(0, bbox_large.nbrows, 2):
@@ -455,11 +455,11 @@ def _show_grid(plotter, color="red", full_bbox=False):
                 _line((xmin, ymax, z), (xmax, ymax, z))
 
 
-def _bounding_box_lbl(lbl_views, zoom_multiplier):
+def _bounding_box_lbl(lbl_views, zoom):
     """Compute a bounding box of a list of lbl_views.
 
     Get *all* vertices, rays, and lines of all polyhedra, then compute a box of
-    vertices + zoom_multiplier * rays +- zoom_multiplier * lines.
+    vertices + zoom * rays +- zoom * lines.
 
     Return a PolyLib matrix of constraints of the bounding box.
     """
@@ -482,8 +482,8 @@ def _bounding_box_lbl(lbl_views, zoom_multiplier):
         lines,
         -lines,
     ))
-    mini = vertices.min(axis=0) + zoom_multiplier * directions.min(axis=0)
-    maxi = vertices.max(axis=0) + zoom_multiplier * directions.max(axis=0)
+    mini = vertices.min(axis=0) + zoom * directions.min(axis=0)
+    maxi = vertices.max(axis=0) + zoom * directions.max(axis=0)
 
     # # keep min/max values in the view for later use
     # for view in lbl_views:
