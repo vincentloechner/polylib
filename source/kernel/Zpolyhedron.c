@@ -2478,7 +2478,234 @@ static Polyhedron *sLBLCompute_holes(LBL *A, Polyhedron **pExact)
   return(holes);
 } /* sLBLCompute_holes */
 
+/*
+ * Check that every row in P mentioning zero-column `r` (and no other
+ * zero-column in [first_zero, dim)) matches an existing row of the same
+ * polyhedron after substituting e_r = sign * e_s + shift (sign in {+1, -1},
+ * shift in Z).
+ */
+static int check_affine_witness(const Polyhedron *P,
+                                unsigned first_zero,
+                                unsigned dim,
+                                unsigned r,
+                                unsigned s,
+                                int sign,
+                                Value shift)
+{
+  unsigned c_const = dim + 1;
+  unsigned cr = r + 1;
+  unsigned cs = s + 1;
+  int ok = 1;
+  Value target_cs, target_const, prod;
+  value_init(target_cs);
+  value_init(target_const);
+  value_init(prod);
 
+  for (const Polyhedron *Q = P; Q && ok; Q = Q->next) {
+    for (unsigned i = 0; i < Q->NbConstraints && ok; i++) {
+      Value *row = Q->Constraint[i];
+      if (value_zero_p(row[cr])) {
+        continue;
+      }
+
+      /* Reject rows that couple `r` to another zero-column */
+      for (unsigned k = first_zero; k < dim; k++) {
+        if (k != r && !value_zero_p(row[k + 1])) {
+          ok = 0;
+          break;
+        }
+      }
+      if (!ok) {
+        break;
+      }
+
+      /* target_cs = sign * row[cr] */
+      value_assign(target_cs, row[cr]);
+      if (sign < 0) {
+        value_oppose(target_cs, target_cs);
+      }
+
+      /* target_const = row[c_const] + row[cr] * shift */
+      value_multiply(prod, row[cr], shift);
+      value_addto(target_const, row[c_const], prod);
+
+      int matched = 0;
+      for (unsigned j = 0; j < Q->NbConstraints; j++) {
+        Value *cand = Q->Constraint[j];
+        if (!value_zero_p(cand[cr]) ||
+            !value_eq(cand[cs], target_cs) ||
+            !value_eq(cand[c_const], target_const)) {
+          continue;
+        }
+        int same = 1;
+        for (unsigned c = 0; c < c_const; c++) {
+          if (c == cr || c == cs) {
+            continue;
+          }
+          if (!value_eq(cand[c], row[c])) {
+            same = 0;
+            break;
+          }
+        }
+        if (same) {
+          matched = 1;
+          break;
+        }
+      }
+      if (!matched) {
+        ok = 0;
+      }
+    }
+  }
+
+  value_clear(target_cs);
+  value_clear(target_const);
+  value_clear(prod);
+  return ok;
+}
+
+/*
+ * True if there exists sign in {+1, -1} and shift in Z such that replacing
+ * e_r by (sign * e_s + shift) maps every constraint mentioning e_r into an
+ * existing constraint on e_s across all polyhedra in P.
+ */
+static int zero_col_subsumed_by(const Polyhedron *P,
+                                unsigned first_zero,
+                                unsigned dim,
+                                unsigned r,
+                                unsigned s)
+{
+  unsigned c_const = dim + 1;
+  unsigned cr = r + 1;
+  unsigned cs = s + 1;
+
+  /* Find the first row across P that mentions e_r */
+  Value *anchor = NULL;
+  const Polyhedron *anchor_Q = NULL;
+  for (const Polyhedron *Q = P; Q && !anchor; Q = Q->next) {
+    for (unsigned i = 0; i < Q->NbConstraints; i++) {
+      if (!value_zero_p(Q->Constraint[i][cr])) {
+        anchor = Q->Constraint[i];
+        anchor_Q = Q;
+        break;
+      }
+    }
+  }
+  if (!anchor) {
+    /* Unconstrained zero-column: handled by sLBL_Simplify_Zero_Dimensions */
+    return 0;
+  }
+
+  for (unsigned k = first_zero; k < dim; k++) {
+    if (k != r && !value_zero_p(anchor[k + 1])) {
+      return 0;
+    }
+  }
+
+  int found = 0;
+  Value neg_ar, diff, quot, rem;
+  value_init(neg_ar);
+  value_init(diff);
+  value_init(quot);
+  value_init(rem);
+  value_oppose(neg_ar, anchor[cr]);
+
+  for (unsigned j = 0; j < anchor_Q->NbConstraints && !found; j++) {
+    Value *cand = anchor_Q->Constraint[j];
+    if (!value_zero_p(cand[cr])) {
+      continue;
+    }
+
+    int sign = 0;
+    if (value_eq(cand[cs], anchor[cr])) {
+      sign = 1;
+    } else if (value_eq(cand[cs], neg_ar)) {
+      sign = -1;
+    } else {
+      continue;
+    }
+
+    int same = 1;
+    for (unsigned c = 0; c < c_const; c++) {
+      if (c == cr || c == cs) {
+        continue;
+      }
+      if (!value_eq(cand[c], anchor[c])) {
+        same = 0;
+        break;
+      }
+    }
+    if (!same) {
+      continue;
+    }
+
+    /* Require cand[c_const] - anchor[c_const] == anchor[cr] * shift, shift in Z */
+    value_subtract(diff, cand[c_const], anchor[c_const]);
+    value_pmodulus(rem, diff, anchor[cr]);
+    if (!value_zero_p(rem)) {
+      continue;
+    }
+    value_division(quot, diff, anchor[cr]);
+
+    if (check_affine_witness(P, first_zero, dim, r, s, sign, quot)) {
+      found = 1;
+    }
+  }
+
+  value_clear(neg_ar);
+  value_clear(diff);
+  value_clear(quot);
+  value_clear(rem);
+  return found;
+}
+
+// helper
+static void drop_zero_col_in_place(LBL *A, unsigned col)
+{
+  Polyhedron *proj = domain_project(A->P, (int)col);
+  Matrix *newL = RemoveColumn(A->Lat, (int)col);
+  Domain_Free(A->P);
+  Matrix_Free(A->Lat);
+  A->P = proj;
+  A->Lat = newL;
+} /* drop_zero_col_in_place */
+
+// remove duplicate existential variables
+static void sLBL_Remove_Duplicate_Zero_Cols(LBL *A)
+{
+  if (!A || !A->P || !A->Lat || A->Lat->NbColumns <= 2) {
+    return;
+  }
+
+  int changed = 1;
+  while (changed && A->P) {
+    changed = 0;
+    unsigned dim = A->Lat->NbColumns - 1;
+    unsigned nzeros = (unsigned)LatCountZeroCols(A->Lat);
+    if (nzeros < 2) {
+      break;
+    }
+    unsigned first_zero = dim - nzeros;
+
+    for (unsigned r = first_zero; r < dim && !changed; r++) {
+      for (unsigned s = first_zero; s < dim; s++) {
+        if (s == r) {
+          continue;
+        }
+        if (zero_col_subsumed_by(A->P, first_zero, dim, r, s)) {
+          #ifdef CANONICAL_DEBUG
+          fprintf(stderr,
+                  "Zero col %u subsumed by %u. Removing column %u of Lat\n",
+                  r, s, r);
+          #endif
+          drop_zero_col_in_place(A, r);
+          changed = 1;
+          break;
+        }
+      }
+    }
+  }
+}
 /*
  * Try to eliminate the zero columns of lattice A->Lat through
  * projection.
@@ -2493,6 +2720,9 @@ static void sLBL_Simplify_Zero_Dimensions(LBL *A)
   #ifdef CANONICAL_DEBUG
   fprintf(stderr, "Entering sLBL_Simplify_Zero_Dimensions\n");
   #endif
+
+  // first try to eliminate dependent existential variables:
+  sLBL_Remove_Duplicate_Zero_Cols(A);
 
   // scan the zero columns on the right of A->Lat
   for (int col = A->Lat->NbColumns-2 ; col >= 0; col--) {
@@ -3491,9 +3721,9 @@ static void sLBLCanonical(LBL *A)
       A->Lat = Matrix_Alloc(dimension + 1, 1);
     }
     for(int j = 0 ; j < dimension; j++) {
-      value_set_si(A->Lat->p[0][j], 0);
+      value_set_si(A->Lat->p[j][0], 0);
     }
-    value_set_si(A->Lat->p[0][dimension], 1);
+    value_set_si(A->Lat->p[dimension][0], 1);
     return;
   }
 
