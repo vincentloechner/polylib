@@ -3,12 +3,12 @@
 # Modified: Vincent Loechner, 2025
 #
 
-# TEST_EXE = $(top_builddir)/Zpolytest
+TEST_EXE = $(top_builddir)/Zpolytest
 
 # to run valgrind, change TEST_EXE to this.
 # also check that the ehrhart_union and ranking tests are disabled
 # (in Test/Makefile.am)
-TEST_EXE = LD_LIBRARY_PATH=$(top_builddir)/.libs valgrind $(top_builddir)/.libs/Zpolytest
+# TEST_EXE = LD_LIBRARY_PATH=$(top_builddir)/.libs valgrind $(top_builddir)/.libs/Zpolytest
 
 TEST_FILES_32 =  \
 	LatDiff1.in \
