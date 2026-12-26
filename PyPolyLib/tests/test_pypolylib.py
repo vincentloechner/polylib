@@ -1,5 +1,7 @@
 # basic pypolylib tests
 
+import gc
+
 from pypolylib import LBL, PolylibClose, Transfo
 
 
@@ -202,4 +204,5 @@ LBL("{(i, j) | j <= 4}")"""
 main()
 
 # cleanup memory test:
+gc.collect()
 PolylibClose()
